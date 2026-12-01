@@ -1,0 +1,71 @@
+# Shared settings. Provider-specific settings live in application-local.yml (Ollama, default)
+# and application-provider.yml (hosted OpenAI). Switching provider = switching profile, no code change.
+server:
+  port: ${API_PORT:8080}
+
+spring:
+  application:
+    name: api-service
+  profiles:
+    default: local
+  threads:
+    virtual:
+      enabled: true
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
+  mongodb:
+    uri: ${MONGO_URI:mongodb://localhost:27017/auditflow}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 10000
+        request.timeout.ms: 5000
+  ai:
+    model:
+      # Exactly one chat and one embedding implementation is active. Overridden by the 'provider' profile.
+      chat: ollama
+      embedding: ollama
+      # Not used yet; 'none' keeps unused provider beans (and their API-key checks) out of the context.
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+
+auditflow:
+  storage:
+    root: ${AUDITFLOW_STORAGE_ROOT:${user.home}/.auditflow/uploads}
+  upload:
+    default-tenant: t-001
+    allowed-content-types:
+      - application/xml
+      - text/xml
+      - application/pdf
+      - image/jpeg
+      - image/png
+  kafka:
+    send-timeout: 5s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:ecs}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

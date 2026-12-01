@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+        "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+        "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!--
+  Lightweight rules that complement palantir-java-format (Spotless owns layout).
+-->
+<module name="Checker">
+    <property name="severity" value="warning"/>
+    <module name="SuppressWarningsFilter"/>
+    <module name="FileTabCharacter"/>
+    <module name="NewlineAtEndOfFile"/>
+    <module name="LineLength">
+        <property name="max" value="140"/>
+        <property name="ignorePattern" value="^(package|import) .*"/>
+    </module>
+    <module name="TreeWalker">
+        <module name="SuppressWarningsHolder"/>
+        <module name="AvoidStarImport"/>
+        <module name="RedundantImport"/>
+        <module name="UnusedImports"/>
+        <module name="IllegalImport"/>
+        <module name="PackageName">
+            <property name="format" value="^com\.auditflow(\.[a-z][a-z0-9]*)*$"/>
+        </module>
+        <module name="TypeName"/>
+        <module name="MethodName"/>
+        <module name="ConstantName">
+            <property name="format" value="^(log|[A-Z][A-Z0-9]*(_[A-Z0-9]+)*)$"/>
+        </module>
+        <module name="LocalVariableName"/>
+        <module name="MemberName"/>
+        <module name="ParameterName"/>
+        <module name="EqualsHashCode"/>
+        <module name="EmptyBlock"/>
+        <module name="EmptyCatchBlock"/>
+        <module name="MissingSwitchDefault"/>
+        <module name="SimplifyBooleanExpression"/>
+        <module name="SimplifyBooleanReturn"/>
+        <module name="OneStatementPerLine"/>
+        <module name="ModifierOrder"/>
+        <module name="UpperEll"/>
+        <!-- Constructor injection only -->
+        <module name="Regexp">
+            <property name="id" value="fieldInjection"/>
+            <property name="format" value="@Autowired\s+private"/>
+            <property name="illegalPattern" value="true"/>
+            <property name="message" value="Use constructor injection, not field injection."/>
+        </module>
+        <module name="Regexp">
+            <property name="format" value="System\.(out|err)\.print"/>
+            <property name="illegalPattern" value="true"/>
+            <property name="message" value="Use a logger, not System.out/err."/>
+        </module>
+    </module>
+</module>
