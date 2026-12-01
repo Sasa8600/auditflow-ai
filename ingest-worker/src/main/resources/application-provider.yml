@@ -1,0 +1,12 @@
+# Hosted provider. Activate with SPRING_PROFILES_ACTIVE=provider and set OPENAI_API_KEY.
+spring:
+  ai:
+    model:
+      chat: openai
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      chat:
+        model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+auditflow:
+  extraction:
+    vision-model: ${OPENAI_VISION_MODEL:gpt-4o-mini}

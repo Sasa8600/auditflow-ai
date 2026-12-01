@@ -26,4 +26,12 @@ class ArchitectureTest {
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage("..adapter..", "..config..");
+
+    @ArchTest
+    static final ArchRule LLM_ONLY_THROUGH_ADAPTER = noClasses()
+            .that()
+            .resideOutsideOfPackage("..adapter.out.llm..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("org.springframework.ai..", "org.apache.pdfbox..");
 }

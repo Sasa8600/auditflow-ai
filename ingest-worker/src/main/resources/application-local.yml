@@ -1,0 +1,10 @@
+# Default profile: extraction runs on local Ollama, invoices never leave the machine (ADR 0001).
+spring:
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${OLLAMA_CHAT_MODEL:qwen3:8b}
+auditflow:
+  extraction:
+    vision-model: ${OLLAMA_VISION_MODEL:qwen2.5vl:7b}
