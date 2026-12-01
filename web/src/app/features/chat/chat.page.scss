@@ -46,6 +46,10 @@
 }
 .answer {
   margin: 0;
+  white-space: normal;
+}
+.seg {
+  white-space: pre-wrap;
 }
 .cite {
   font-size: 0.75rem;
@@ -62,6 +66,7 @@
 }
 .sources {
   margin-top: 0.75rem;
+  white-space: normal;
   font-size: 0.85rem;
   li {
     margin: 0.35rem 0;

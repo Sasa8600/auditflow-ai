@@ -27,7 +27,7 @@
             @if (isCite(s)) {
               <a class="cite" [href]="'#src-' + turn.id + '-' + s.cite">[{{ s.cite }}]</a>
             } @else {
-              {{ s.text }}
+              <span class="seg">{{ s.text }}</span>
             }
           }
           @if (turn.streaming) {
