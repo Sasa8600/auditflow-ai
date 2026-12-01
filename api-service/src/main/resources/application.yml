@@ -87,6 +87,14 @@ auditflow:
     top-k: 5
     rewrite-query: false
     snippet-chars: 240
+  cache:
+    # Semantic answer cache for /ask on Redis Stack (ADR 0012); deploy/docker-compose.yml starts it.
+    # If Redis is down every lookup is a miss, the API keeps working.
+    enabled: ${AUDITFLOW_CACHE_ENABLED:true}
+    redis-uri: ${REDIS_URI:redis://localhost:6379}
+    similarity-threshold: 0.95
+    ttl: 24h
+    group-id: api-service-cache
   audit:
     group-id: api-service-audit
     # Mongo TTL on ai_audit_events.occurredAt (GDPR storage limitation).

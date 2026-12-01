@@ -8,13 +8,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.mongodb.MongoDBContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Singleton Kafka, MongoDB and Postgres/pgvector containers shared by all integration tests in this
+ * Singleton Kafka, MongoDB, Postgres/pgvector and Redis Stack containers shared by all integration tests in this
  * module. Embeddings come from the offline {@link HashingEmbeddingModel}.
  */
 @SpringBootTest
@@ -32,10 +35,20 @@ abstract class AbstractIntegrationTest {
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
             DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"));
 
+    /** Redis Stack: RediSearch vector index for the semantic answer cache. */
+    static final GenericContainer<?> REDIS =
+            new GenericContainer<>("redis/redis-stack-server:7.4.0-v8").withExposedPorts(6379);
+
     static {
         KAFKA.start();
         MONGO.start();
         POSTGRES.start();
+        REDIS.start();
+    }
+
+    @DynamicPropertySource
+    static void redis(DynamicPropertyRegistry registry) {
+        registry.add("auditflow.cache.redis-uri", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
     }
 
     @TestConfiguration

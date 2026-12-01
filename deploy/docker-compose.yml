@@ -77,9 +77,11 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7.4-alpine
+    # Redis Stack: RediSearch vector index for the semantic answer cache (ADR 0012).
+    image: redis/redis-stack-server:7.4.0-v8
     container_name: auditflow-redis
-    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    environment:
+      REDIS_ARGS: "--maxmemory 128mb --maxmemory-policy allkeys-lru --save ''"
     ports:
       - "127.0.0.1:6379:6379"
     healthcheck:

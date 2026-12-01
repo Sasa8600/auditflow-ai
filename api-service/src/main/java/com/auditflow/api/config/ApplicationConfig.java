@@ -8,7 +8,9 @@ import com.auditflow.api.application.HybridSearchService;
 import com.auditflow.api.application.InvoiceQueryService;
 import com.auditflow.api.application.QuestionAnsweringService;
 import com.auditflow.api.application.port.out.AgentRuntime;
+import com.auditflow.api.application.port.out.AnswerCache;
 import com.auditflow.api.application.port.out.AuditLog;
+import com.auditflow.api.application.port.out.AuditTrail;
 import com.auditflow.api.application.port.out.ChatHistory;
 import com.auditflow.api.application.port.out.ConversationStore;
 import com.auditflow.api.application.port.out.DocumentEventPublisher;
@@ -68,8 +70,9 @@ class ApplicationConfig {
     }
 
     @Bean
-    QuestionAnsweringService questionAnsweringService(GroundedAnswerPort rag) {
-        return new QuestionAnsweringService(rag);
+    QuestionAnsweringService questionAnsweringService(
+            GroundedAnswerPort rag, AnswerCache cache, AuditTrail audit, Clock clock) {
+        return new QuestionAnsweringService(rag, cache, audit, clock);
     }
 
     @Bean

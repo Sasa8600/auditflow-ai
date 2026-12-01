@@ -38,6 +38,11 @@
             <artifactId>spring-ai-rag</artifactId>
         </dependency>
         <dependency>
+            <!-- RedisVectorStore for the semantic answer cache; built by hand so it never competes with PgVectorStore. -->
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-redis-store</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-ollama</artifactId>
         </dependency>
