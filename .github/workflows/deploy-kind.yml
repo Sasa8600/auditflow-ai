@@ -1,0 +1,58 @@
+name: Deploy to kind
+
+# End-to-end install of the Helm chart on a throwaway kind cluster: images built from this
+# commit, infra from deploy/kind/infra.yaml, then `helm test`. No LLM is needed for readiness.
+# Manual, or label a PR `run-kind`.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  kind:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'run-kind'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build jars and images
+        run: |
+          ./mvnw -B -ntp -DskipTests -Djacoco.skip package
+          for m in api-service ingest-worker; do
+            docker build -f deploy/docker/Dockerfile --build-arg MODULE=$m -t auditflow/auditflow-$m:dev .
+          done
+          docker build -t auditflow/auditflow-web:dev web
+
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: auditflow
+          config: deploy/kind/kind-config.yaml
+
+      - name: Load images and install
+        run: |
+          for img in api-service ingest-worker web; do
+            kind load docker-image --name auditflow auditflow/auditflow-$img:dev
+          done
+          kubectl create namespace auditflow
+          kubectl -n auditflow apply -f deploy/kind/infra.yaml
+          kubectl -n auditflow rollout status statefulset/kafka statefulset/mongo statefulset/postgres --timeout=300s
+          helm upgrade --install auditflow deploy/helm/auditflow -n auditflow \
+            -f deploy/helm/auditflow/values-kind.yaml --set ingress.enabled=false --wait --timeout 10m
+          helm test auditflow -n auditflow
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n auditflow get pods -o wide
+          kubectl -n auditflow describe pods | tail -n 200
+          kubectl -n auditflow logs -l app.kubernetes.io/instance=auditflow --tail=200 --all-containers

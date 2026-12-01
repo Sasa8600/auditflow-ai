@@ -1,0 +1,59 @@
+{{- $c := .Values.apiService }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "auditflow.fullname" . }}-api-service
+  labels:
+    {{- include "auditflow.labels" . | nindent 4 }}
+    {{- include "auditflow.selector" (dict "ctx" . "component" "api-service") | nindent 4 }}
+spec:
+  {{- if not $c.autoscaling.enabled }}
+  replicas: {{ $c.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "auditflow.selector" (dict "ctx" . "component" "api-service") | nindent 6 }}
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels:
+        {{- include "auditflow.labels" . | nindent 8 }}
+        {{- include "auditflow.selector" (dict "ctx" . "component" "api-service") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: api-service
+          image: {{ include "auditflow.image" (dict "ctx" . "component" "api-service") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ $c.port }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "auditflow.fullname" . }}-config
+          env:
+            {{- include "auditflow.springEnv" . | nindent 12 }}
+            {{- with $c.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- include "auditflow.probes" . | nindent 10 }}
+          lifecycle:
+            # Let the endpoints controller drop the pod before Spring starts its graceful shutdown.
+            preStop:
+              sleep: { seconds: 5 }
+          resources: {{- toYaml $c.resources | nindent 12 }}
+          volumeMounts:
+            - name: uploads
+              mountPath: {{ .Values.storage.mountPath }}
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: {{ include "auditflow.storageClaim" . }}

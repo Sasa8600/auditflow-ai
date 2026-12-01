@@ -1,0 +1,43 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "auditflow.fullname" . }}
+  labels:
+    {{- include "auditflow.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          # Same origin for the SPA and the API (ADR 0014): no CORS.
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "auditflow.fullname" . }}-api-service
+                port: { name: http }
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "auditflow.fullname" . }}-api-service
+                port: { name: http }
+          {{- if .Values.web.enabled }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "auditflow.fullname" . }}-web
+                port: { name: http }
+          {{- end }}
+{{- end }}

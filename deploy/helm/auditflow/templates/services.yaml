@@ -1,0 +1,32 @@
+{{- range $component, $port := dict "api-service" $.Values.apiService.port "ingest-worker" $.Values.ingestWorker.port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "auditflow.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "auditflow.labels" $ | nindent 4 }}
+spec:
+  selector:
+    {{- include "auditflow.selector" (dict "ctx" $ "component" $component) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $port }}
+      targetPort: http
+{{- end }}
+{{- if .Values.web.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "auditflow.fullname" . }}-web
+  labels:
+    {{- include "auditflow.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "auditflow.selector" (dict "ctx" . "component" "web") | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- end }}

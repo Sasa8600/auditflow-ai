@@ -1,0 +1,37 @@
+# Local Kubernetes on kind (scripts/kind-up.sh). Images are built locally and loaded with
+# "kind load", infra comes from deploy/kind/infra.yaml in the same namespace.
+image:
+  registry: auditflow
+  tag: dev
+  pullPolicy: Never
+
+config:
+  deployEnv: kind
+  logFormat: ""
+  tracingSampling: "1.0"
+  # Ollama on the host (Mac mini); kind reaches the host through the docker bridge.
+  ollama:
+    baseUrl: http://host.docker.internal:11434
+
+storage:
+  accessMode: ReadWriteOnce   # single node
+  size: 2Gi
+
+apiService:
+  replicas: 1
+  autoscaling:
+    enabled: false
+  pdb:
+    minAvailable: 0
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+
+ingestWorker:
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+
+web:
+  replicas: 1
+
+ingress:
+  host: localhost
