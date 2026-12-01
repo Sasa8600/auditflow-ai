@@ -31,7 +31,7 @@ jobs:
       - name: Set version from tag
         run: ./mvnw -B -ntp versions:set -DnewVersion="${GITHUB_REF_NAME#v}" -DgenerateBackupPoms=false
       - run: ./mvnw -B -ntp verify
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: jars
           path: "*/target/*.jar"
@@ -97,7 +97,7 @@ jobs:
           helm package deploy/helm/auditflow --version "$VERSION" --app-version "$VERSION" -d dist
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
           helm push "dist/auditflow-${VERSION}.tgz" "oci://ghcr.io/${OWNER}/charts"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: chart
           path: dist/*.tgz
