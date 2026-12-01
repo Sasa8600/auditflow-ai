@@ -30,8 +30,17 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule LLM_ONLY_THROUGH_ADAPTER = noClasses()
             .that()
-            .resideOutsideOfPackage("..adapter.out.llm..")
+            .resideOutsideOfPackages("..adapter.out.llm..", "..adapter.out.vector..")
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage("org.springframework.ai..", "org.apache.pdfbox..");
+
+    /** Spring AI's vector store and splitters are used for indexing only. */
+    @ArchTest
+    static final ArchRule VECTOR_STORE_ONLY_THROUGH_ADAPTER = noClasses()
+            .that()
+            .resideOutsideOfPackage("..adapter.out.vector..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("org.springframework.ai.vectorstore..", "org.springframework.ai.transformer..");
 }

@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 
+import com.auditflow.common.event.DocChunkedV1;
 import com.auditflow.common.event.DocExtractedV1;
 import com.auditflow.common.event.DocFailedV1;
 import com.auditflow.common.event.DocIngestedV1;
@@ -29,20 +30,28 @@ import org.bson.Document;
 import org.bson.types.Decimal128;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.mongodb.MongoDBContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 /**
- * doc.ingested → validate → extract (FatturaPA) → Mongo + doc.extracted, plus retry and DLQ paths,
- * against real Kafka and MongoDB. LLM paths are covered by unit tests with a mocked ChatModel.
+ * doc.ingested → validate → extract (FatturaPA) → Mongo + doc.extracted → index (pgvector) +
+ * doc.chunked, plus retry and DLQ paths, against real Kafka, MongoDB and Postgres/pgvector. LLM paths
+ * are covered by unit tests with a mocked ChatModel; embeddings come from {@link HashingEmbeddingModel}.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -57,8 +66,23 @@ class IngestPipelineIntegrationTest {
     @ServiceConnection
     static final MongoDBContainer MONGO = new MongoDBContainer("mongo:8.0");
 
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
+            DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"));
+
     @TempDir
     static Path storage;
+
+    @TestConfiguration
+    static class OfflineEmbeddings {
+
+        @Bean
+        @Primary
+        EmbeddingModel hashingEmbeddingModel() {
+            return new HashingEmbeddingModel();
+        }
+    }
 
     @Autowired
     private KafkaTemplate<String, String> kafka;
@@ -68,6 +92,9 @@ class IngestPipelineIntegrationTest {
 
     @Autowired
     private EventCodec codec;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     @Test
     void fatturaPaIsExtractedStoredAndPublishedAndDuplicateEventIsIgnored() throws Exception {
@@ -96,6 +123,24 @@ class IngestPipelineIntegrationTest {
         assertThat(extracted.payload().source()).isEqualTo("FATTURAPA_XML");
         assertThat(extracted.payload().confidence()).isEqualTo(1.0);
         assertThat(extracted.payload().findings()).isZero();
+
+        // P3: doc.extracted → chunks in pgvector (tenant from metadata) → doc.chunked → INDEXED
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(documentStatus(id)).isEqualTo("INDEXED"));
+        EventEnvelope<DocChunkedV1> chunked = awaitEvent(Topics.DOC_CHUNKED, id, DocChunkedV1.class);
+        assertThat(chunked.payload().chunks()).isPositive();
+        assertThat(chunked.payload().dimensions()).isEqualTo(768);
+        assertThat(jdbc.sql("SELECT count(*) FROM document_chunk WHERE document_id = ? AND tenant_id = 't-1'")
+                        .param(id)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(chunked.payload().chunks());
+        assertThat(jdbc.sql("SELECT content FROM document_chunk WHERE document_id = ? AND chunk_index = 0")
+                        .param(id)
+                        .query(String.class)
+                        .single())
+                .contains("Invoice 2026/0042");
+        assertThat(step(id, "INDEX").getString("status")).isEqualTo("DONE");
 
         send(id, sha256(content), path); // redelivery / duplicate
         Thread.sleep(1500);

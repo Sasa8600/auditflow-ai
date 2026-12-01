@@ -38,6 +38,11 @@ class MongoDocumentStatusUpdater implements DocumentStatusUpdater {
     }
 
     @Override
+    public void markIndexed(String documentId) {
+        setStatus(documentId, "INDEXED");
+    }
+
+    @Override
     public void markFailed(String documentId) {
         setStatus(documentId, "FAILED");
     }

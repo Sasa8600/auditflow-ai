@@ -1,7 +1,6 @@
 package com.auditflow.worker.adapter.in.kafka;
 
 import com.auditflow.common.event.DocFailedV1;
-import com.auditflow.common.event.DocIngestedV1;
 import com.auditflow.common.event.EventCodec;
 import com.auditflow.common.event.EventEnvelope;
 import com.auditflow.common.event.InvalidEventException;
@@ -62,7 +61,7 @@ public class DocFailedRecoverer implements ConsumerRecordRecoverer {
         ProcessingStep step = ProcessingStep.VALIDATE;
 
         if (!UNKNOWN.equals(documentId)) {
-            step = failedStep(documentId);
+            step = failedStep(record.topic(), documentId);
             attempts = Math.max(1, steps.attempts(documentId, step));
             steps.markFailed(documentId, step, message);
             documents.markFailed(documentId);
@@ -103,8 +102,14 @@ public class DocFailedRecoverer implements ConsumerRecordRecoverer {
         }
     }
 
-    /** The pipeline runs VALIDATE then EXTRACT: once VALIDATE is done, EXTRACT is what failed. */
-    private ProcessingStep failedStep(String documentId) {
+    /**
+     * {@code doc.extracted} is only consumed by the indexer. On {@code doc.ingested} the pipeline runs
+     * VALIDATE then EXTRACT: once VALIDATE is done, EXTRACT is what failed.
+     */
+    private ProcessingStep failedStep(String topic, String documentId) {
+        if (Topics.DOC_EXTRACTED.equals(topic)) {
+            return ProcessingStep.INDEX;
+        }
         boolean validated = steps.status(documentId, ProcessingStep.VALIDATE)
                 .filter(StepStatus.DONE::equals)
                 .isPresent();
@@ -114,7 +119,8 @@ public class DocFailedRecoverer implements ConsumerRecordRecoverer {
     private String tenantOf(ConsumerRecord<?, ?> record) {
         if (record.value() instanceof String json) {
             try {
-                return codec.decode(json, DocIngestedV1.class).tenantId();
+                // Any payload type: only the envelope's tenant is needed.
+                return codec.decode(json, Object.class).tenantId();
             } catch (InvalidEventException e) {
                 return UNKNOWN;
             }

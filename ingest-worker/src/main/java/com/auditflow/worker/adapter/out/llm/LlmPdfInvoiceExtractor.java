@@ -9,21 +9,18 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 import javax.imageio.ImageIO;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.springframework.ai.content.Media;
-import org.springframework.ai.document.Document;
-import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Component;
 import org.springframework.util.MimeTypeUtils;
 
 /**
- * PDFs. Digital PDFs: text via Spring AI's {@link PagePdfDocumentReader}, then the text model.
+ * PDFs. Digital PDFs: text via Spring AI's {@code PagePdfDocumentReader} ({@link PdfText}), then the text model.
  * Scanned PDFs (almost no text layer): first pages rendered to PNG with PDFBox, then the vision
  * model.
  */
@@ -45,25 +42,11 @@ class LlmPdfInvoiceExtractor implements InvoiceExtractor {
 
     @Override
     public Invoice extract(RawDocument document) {
-        String text = text(document);
+        String text = PdfText.read(document);
         if (text.strip().length() >= properties.minTextChars()) {
             return client.fromText(document.documentId(), document.fileName(), text);
         }
         return client.fromImages(document.documentId(), document.fileName(), renderPages(document));
-    }
-
-    private static String text(RawDocument document) {
-        try {
-            List<Document> pages = new PagePdfDocumentReader(new NamedResource(document)).get();
-            return pages.stream()
-                    .map(Document::getText)
-                    .filter(t -> t != null && !t.isBlank())
-                    .map(t -> t.replaceAll("[ \\t]+", " ").strip()) // layout spaces cost tokens
-                    .collect(Collectors.joining("\n\n"));
-        } catch (RuntimeException e) {
-            throw new InvoiceExtractionException(
-                    "Document " + document.documentId() + " is not a readable PDF: " + e.getMessage(), e);
-        }
     }
 
     private List<Media> renderPages(RawDocument document) {
@@ -88,22 +71,6 @@ class LlmPdfInvoiceExtractor implements InvoiceExtractor {
         } catch (IOException e) {
             throw new InvoiceExtractionException(
                     "Cannot render PDF " + document.documentId() + ": " + e.getMessage(), e);
-        }
-    }
-
-    /** {@link PagePdfDocumentReader} uses the resource file name in its page metadata. */
-    private static final class NamedResource extends ByteArrayResource {
-
-        private final String fileName;
-
-        NamedResource(RawDocument document) {
-            super(document.content());
-            this.fileName = document.fileName() == null ? "document.pdf" : document.fileName();
-        }
-
-        @Override
-        public String getFilename() {
-            return fileName;
         }
     }
 }
