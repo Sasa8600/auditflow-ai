@@ -10,6 +10,8 @@ Base path `/api/v1`. Auth: Bearer JWT (Keycloak). Errors: `application/problem+j
 | `GET` | `/documents?status=&type=&page=` | List | USER |
 | `GET` | `/invoices?from=&to=&supplier=&category=` | Extracted invoices | USER |
 | `GET` | `/invoices/{id}/findings` | Compliance findings with citations | USER |
+| `POST` | `/search` | `{query, topK?}` → hybrid hits `[{chunkId, documentId, chunkIndex, fileName, content, score, vectorRank, keywordRank, metadata}]` (P3) | USER |
+| `POST` | `/ask` | `{question}` → `{answer, citations[{index, documentId, chunkIndex, fileName, snippet, score, cited}], provider, model, latencyMs}` (P3, one-shot RAG) | USER |
 | `POST` | `/chat` | `{conversationId?, message, lang?}` → SSE tokens + final `{answer, citations, agent, cacheHit}` | USER |
 | `GET` | `/conversations/{id}` | History | USER |
 | `DELETE` | `/conversations/{id}` | Delete (GDPR) | USER |

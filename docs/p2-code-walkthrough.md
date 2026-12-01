@@ -49,7 +49,7 @@ Start reading in this order: `application/IngestedDocumentProcessor` → `applic
 | | `LlmInvoice` | Structured-output DTO with `@JsonPropertyDescription`s (anti-corruption layer) |
 | | `ExtractionProperties` | `auditflow.extraction.*`: vision model, text limits, pages, DPI |
 | `adapter/out/mongo` | `MongoInvoiceStore` | `invoices` (`_id = documentId`, `Decimal128` amounts) + `compliance_findings` |
-| `adapter/out/kafka` | `KafkaExtractionEventPublisher` | `doc.extracted` v1, waits for the ack |
+| `adapter/out/kafka` | `KafkaExtractionEventPublisher` (renamed `KafkaPipelineEventPublisher` in P3) | `doc.extracted` v1, waits for the ack |
 | `common` | `DocExtractedV1` | Event payload: invoiceId, source, confidence, findings, highFindings |
 
 ## 3. Flow, step by step
