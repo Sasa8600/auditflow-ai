@@ -24,6 +24,7 @@ public class SpendTools {
     }
 
     @Tool(
+            resultConverter = ToonResultConverter.class,
             name = "monthly_spend_summary",
             description = "Total spend per month (net, VAT, gross, number of invoices), one row per month and"
                     + " currency. Defaults to the last 12 months.")
@@ -38,7 +39,10 @@ public class SpendTools {
         return invoices.spendByMonth(ToolSupport.tenant(context), ToolSupport.date(from), ToolSupport.date(to));
     }
 
-    @Tool(name = "top_suppliers", description = "Suppliers ranked by gross spend in a period (default last 12 months).")
+    @Tool(
+            resultConverter = ToonResultConverter.class,
+            name = "top_suppliers",
+            description = "Suppliers ranked by gross spend in a period (default last 12 months).")
     public List<SpendBucket> topSuppliers(
             @ToolParam(required = false, description = "From date, YYYY-MM-DD") String from,
             @ToolParam(required = false, description = "To date, YYYY-MM-DD") String to,

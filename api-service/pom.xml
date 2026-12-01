@@ -48,6 +48,11 @@
             <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
         </dependency>
         <dependency>
+            <!-- TOON: compact, LLM-friendly encoding of tool results (fewer prompt tokens than JSON). -->
+            <groupId>dev.toonformat</groupId>
+            <artifactId>jtoon</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-ollama</artifactId>
         </dependency>
@@ -83,6 +88,12 @@
         <dependency>
             <groupId>com.tngtech.archunit</groupId>
             <artifactId>archunit-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Token counting for the JSON vs TOON benchmark test. -->
+            <groupId>com.knuddels</groupId>
+            <artifactId>jtokkit</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

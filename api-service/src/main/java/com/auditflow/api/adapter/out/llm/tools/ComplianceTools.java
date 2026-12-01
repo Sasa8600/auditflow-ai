@@ -26,6 +26,7 @@ public class ComplianceTools {
     }
 
     @Tool(
+            resultConverter = ToonResultConverter.class,
             name = "check_vat",
             description = "Check an Italian VAT number (partita IVA, 11 digits, optional IT prefix): format and check"
                     + " digit. Offline, no VIES lookup.")
@@ -36,6 +37,7 @@ public class ComplianceTools {
     }
 
     @Tool(
+            resultConverter = ToonResultConverter.class,
             name = "search_documents",
             description = "Hybrid search (meaning + exact words) over the user's indexed documents. Returns text"
                     + " passages with document id and chunk number to cite.")

@@ -25,6 +25,7 @@ public class InvoiceLookupTools {
     }
 
     @Tool(
+            resultConverter = ToonResultConverter.class,
             name = "find_invoices",
             description = "Find extracted invoices, newest first. All filters are optional. Use it to look up an"
                     + " invoice by number, by supplier, or in a date range before answering about it.")
@@ -53,6 +54,7 @@ public class InvoiceLookupTools {
     }
 
     @Tool(
+            resultConverter = ToonResultConverter.class,
             name = "invoice_findings",
             description = "Compliance findings of one invoice (rule, severity INFO/WARN/HIGH, field, explanation)."
                     + " Accepts the document id or the invoice number.")
