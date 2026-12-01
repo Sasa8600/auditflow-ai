@@ -11,5 +11,6 @@ Format: [MADR](https://adr.github.io/madr/)-style. One decision per file, never 
 | [0005](0005-spring-ai-as-llm-framework.md) | Spring AI 2.0 as the LLM framework | Accepted |
 | [0006](0006-toon-for-llm-input-context.md) | TOON for LLM input context, JSON for outputs | Accepted |
 | [0007](0007-semantic-cache-as-custom-advisor.md) | Semantic cache as a custom ChatClient advisor | Accepted |
+| [0008](0008-deterministic-parsing-first-llm-extraction-fallback.md) | Deterministic parsing first, LLM structured output as fallback | Accepted |
 
 New ADR: copy `template.md`, next number, open a PR.

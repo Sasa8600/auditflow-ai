@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 
+import com.auditflow.common.event.DocExtractedV1;
 import com.auditflow.common.event.DocFailedV1;
 import com.auditflow.common.event.DocIngestedV1;
 import com.auditflow.common.event.EventCodec;
@@ -25,6 +26,7 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.bson.Document;
+import org.bson.types.Decimal128;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +40,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.mongodb.MongoDBContainer;
 
-/** doc.ingested → validate → Mongo, plus retry and DLQ paths, against real Kafka and MongoDB. */
+/**
+ * doc.ingested → validate → extract (FatturaPA) → Mongo + doc.extracted, plus retry and DLQ paths,
+ * against real Kafka and MongoDB. LLM paths are covered by unit tests with a mocked ChatModel.
+ */
 @SpringBootTest
 @ActiveProfiles("test")
 @Testcontainers
@@ -65,21 +70,75 @@ class IngestPipelineIntegrationTest {
     private EventCodec codec;
 
     @Test
-    void validDocumentBecomesValidatedAndDuplicateEventIsIgnored() throws Exception {
+    void fatturaPaIsExtractedStoredAndPublishedAndDuplicateEventIsIgnored() throws Exception {
         String id = UUID.randomUUID().toString();
-        byte[] content = "<FatturaElettronica/>".getBytes(StandardCharsets.UTF_8);
+        byte[] content = fatturaPa();
         String path = writeFile(id, content);
         insertDocument(id);
 
         send(id, sha256(content), path);
         await().atMost(Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(documentStatus(id)).isEqualTo("VALIDATED"));
+                .untilAsserted(() -> assertThat(documentStatus(id)).isEqualTo("EXTRACTED"));
+
+        Document invoice = mongo.findOne(query(where("_id").is(id)), Document.class, "invoices");
+        assertThat(invoice.getString("tenantId")).isEqualTo("t-1");
+        assertThat(invoice.getString("invoiceNumber")).isEqualTo("2026/0042");
+        assertThat(invoice.getString("source")).isEqualTo("FATTURAPA_XML");
+        assertThat(invoice.get("totalGross", Decimal128.class).bigDecimalValue())
+                .isEqualByComparingTo("1028.00");
+        assertThat(invoice.get("supplier", Document.class).getString("vatNumber"))
+                .isEqualTo("01234567897");
+        assertThat(invoice.getList("lines", Document.class)).hasSize(2);
+
+        EventEnvelope<DocExtractedV1> extracted = awaitEvent(Topics.DOC_EXTRACTED, id, DocExtractedV1.class);
+        assertThat(extracted.correlationId()).isEqualTo("corr-" + id);
+        assertThat(extracted.payload().invoiceId()).isEqualTo(id);
+        assertThat(extracted.payload().source()).isEqualTo("FATTURAPA_XML");
+        assertThat(extracted.payload().confidence()).isEqualTo(1.0);
+        assertThat(extracted.payload().findings()).isZero();
 
         send(id, sha256(content), path); // redelivery / duplicate
         Thread.sleep(1500);
-        Document step = step(id);
-        assertThat(step.getString("status")).isEqualTo("DONE");
-        assertThat(step.getInteger("attempts")).isEqualTo(1);
+        assertThat(step(id, "VALIDATE").getInteger("attempts")).isEqualTo(1);
+        Document extract = step(id, "EXTRACT");
+        assertThat(extract.getString("status")).isEqualTo("DONE");
+        assertThat(extract.getInteger("attempts")).isEqualTo(1);
+    }
+
+    @Test
+    void wrongTotalsBecomeFindings() throws Exception {
+        String id = UUID.randomUUID().toString();
+        byte[] content = new String(fatturaPa(), StandardCharsets.UTF_8)
+                .replace("<Imposta>176.00</Imposta>", "<Imposta>170.00</Imposta>")
+                .getBytes(StandardCharsets.UTF_8);
+        String path = writeFile(id, content);
+        insertDocument(id);
+
+        send(id, sha256(content), path);
+
+        EventEnvelope<DocExtractedV1> extracted = awaitEvent(Topics.DOC_EXTRACTED, id, DocExtractedV1.class);
+        assertThat(extracted.payload().highFindings()).isEqualTo(1);
+        assertThat(extracted.payload().confidence()).isLessThan(1.0);
+        List<Document> findings = mongo.find(query(where("documentId").is(id)), Document.class, "compliance_findings");
+        assertThat(findings).extracting(d -> d.getString("ruleId")).contains("VAT_TOTAL_MISMATCH");
+    }
+
+    @Test
+    void xmlThatIsNotAnInvoiceGoesStraightToDlqAtExtractStep() throws Exception {
+        String id = UUID.randomUUID().toString();
+        byte[] content = "<Order/>".getBytes(StandardCharsets.UTF_8);
+        String path = writeFile(id, content);
+        insertDocument(id);
+
+        send(id, sha256(content), path);
+
+        EventEnvelope<DocFailedV1> failed = awaitDocFailed(id);
+        assertThat(failed.payload().step()).isEqualTo("EXTRACT");
+        assertThat(failed.payload().errorType()).isEqualTo("InvoiceExtractionException");
+        assertThat(failed.payload().attempts()).isEqualTo(1);
+        assertThat(documentStatus(id)).isEqualTo("FAILED");
+        assertThat(step(id, "VALIDATE").getString("status")).isEqualTo("DONE");
+        assertThat(step(id, "EXTRACT").getString("status")).isEqualTo("FAILED");
     }
 
     @Test
@@ -97,7 +156,8 @@ class IngestPipelineIntegrationTest {
         assertThat(failed.payload().attempts()).isEqualTo(1);
         assertThat(failed.payload().sourceTopic()).isEqualTo(Topics.DOC_INGESTED);
         assertThat(documentStatus(id)).isEqualTo("FAILED");
-        assertThat(step(id).getString("status")).isEqualTo("FAILED");
+        assertThat(failed.payload().step()).isEqualTo("VALIDATE");
+        assertThat(step(id, "VALIDATE").getString("status")).isEqualTo("FAILED");
     }
 
     @Test
@@ -132,6 +192,10 @@ class IngestPipelineIntegrationTest {
     }
 
     private EventEnvelope<DocFailedV1> awaitDocFailed(String id) {
+        return awaitEvent(Topics.DOC_FAILED, id, DocFailedV1.class);
+    }
+
+    private <T> EventEnvelope<T> awaitEvent(String topic, String id, Class<T> type) {
         Map<String, Object> props = Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
                 KAFKA.getBootstrapServers(),
@@ -140,17 +204,17 @@ class IngestPipelineIntegrationTest {
                 ConsumerConfig.AUTO_OFFSET_RESET_CONFIG,
                 "earliest");
         try (var consumer = new KafkaConsumer<>(props, new StringDeserializer(), new StringDeserializer())) {
-            consumer.subscribe(List.of(Topics.DOC_FAILED));
+            consumer.subscribe(List.of(topic));
             long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
             while (System.nanoTime() < deadline) {
                 for (ConsumerRecord<String, String> r : consumer.poll(Duration.ofMillis(500))) {
                     if (id.equals(r.key())) {
-                        return codec.decode(r.value(), DocFailedV1.class);
+                        return codec.decode(r.value(), type);
                     }
                 }
             }
         }
-        throw new AssertionError("No doc.failed event for " + id);
+        throw new AssertionError("No " + topic + " event for " + id);
     }
 
     private void insertDocument(String id) {
@@ -162,8 +226,14 @@ class IngestPipelineIntegrationTest {
                 .getString("status");
     }
 
-    private Document step(String id) {
-        return mongo.findOne(query(where("_id").is(id + ":VALIDATE")), Document.class, "processing_steps");
+    private Document step(String id, String step) {
+        return mongo.findOne(query(where("_id").is(id + ":" + step)), Document.class, "processing_steps");
+    }
+
+    private static byte[] fatturaPa() throws Exception {
+        try (var in = IngestPipelineIntegrationTest.class.getResourceAsStream("/invoices/IT01234567897_FPR01.xml")) {
+            return in.readAllBytes();
+        }
     }
 
     private static String writeFile(String id, byte[] content) throws Exception {

@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: ingest-worker
+  profiles:
+    default: local
   threads:
     virtual:
       enabled: true
@@ -14,8 +16,11 @@ spring:
     consumer:
       auto-offset-reset: earliest
       enable-auto-commit: false
+      # LLM extraction can take a minute per document: small batches, generous poll interval.
+      max-poll-records: 10
       properties:
         isolation.level: read_committed
+        max.poll.interval.ms: 600000
     producer:
       acks: all
       properties:
@@ -23,6 +28,23 @@ spring:
     listener:
       concurrency: 3
       ack-mode: record
+  ai:
+    # Same provider switch as api-service (ADR 0001): local Ollama by default, 'provider' profile for OpenAI.
+    retry:
+      max-attempts: 2
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 5s
+    model:
+      chat: ollama
+      # The worker does not embed yet (P3); 'none' keeps unused model beans out of the context.
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
 
 auditflow:
   worker:
@@ -33,6 +55,13 @@ auditflow:
       max-retries: 3
   kafka:
     send-timeout: 5s
+  extraction:
+    # Overridden per profile: application-local.yml / application-provider.yml
+    vision-model: ${VISION_MODEL:qwen2.5vl:7b}
+    max-text-chars: 20000
+    min-text-chars: 40
+    max-vision-pages: 2
+    render-dpi: 150
 
 management:
   endpoints:

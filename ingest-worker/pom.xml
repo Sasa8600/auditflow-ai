@@ -9,12 +9,24 @@
 
     <artifactId>ingest-worker</artifactId>
     <name>AuditFlow :: ingest-worker</name>
-    <description>Kafka consumers: validates ingested documents, retries, DLQ</description>
+    <description>Kafka consumers: validates and extracts ingested documents (FatturaPA XML, PDF, images), retries, DLQ</description>
 
     <dependencies>
         <dependency>
             <groupId>com.auditflow</groupId>
             <artifactId>common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-pdf-document-reader</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-ollama</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-openai</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
