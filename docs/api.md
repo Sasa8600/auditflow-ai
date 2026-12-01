@@ -18,8 +18,8 @@ Base path `/api/v1`. Auth: Bearer JWT (Keycloak). Errors: `application/problem+j
 | `GET` | `/conversations/{id}` | History | USER |
 | `DELETE` | `/conversations/{id}` | Delete (GDPR) | USER |
 | `GET` | `/audit?limit=` | AI audit trail, newest first: `[{id, occurredAt, tenantId, operation, agent, provider, model, promptSha256, promptTokens, completionTokens, latencyMs, outcome, piiRedactions, cacheHit, citedChunkIds}]` (P5) | AUDITOR |
-| `POST` | `/evals/run` | Run golden-set evaluation | ADMIN |
-| `GET` | `/evals/latest` | Latest eval scores | AUDITOR |
+| `POST` | `/evals/run?judge=true` | Run the golden set now (synchronous): `{id, provider, model, judged, scores{routingAccuracy, factRecall, citationRate, relevancyRate, groundednessRate, p50LatencyMs, p95LatencyMs}, results[]}` (P6) | ADMIN |
+| `GET` | `/evals/latest` | Latest run, `404` if none (P6) | AUDITOR |
 | `POST` | `/gdpr/export` · `/gdpr/delete` | Tenant/user data export or erase | ADMIN |
 
 ## MCP server tools (`/mcp`)

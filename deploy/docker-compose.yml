@@ -2,6 +2,7 @@
 # Apps run on the host (./mvnw spring-boot:run); Ollama runs natively on the host for Metal GPU.
 #   docker compose -f deploy/docker-compose.yml up -d
 #   docker compose -f deploy/docker-compose.yml --profile tools up -d   # + Kafka UI
+#   docker compose -f deploy/docker-compose.yml --profile observability up -d   # + Grafana LGTM (OTel)
 # All ports bind to 127.0.0.1 only.
 name: auditflow
 
@@ -90,6 +91,22 @@ services:
       timeout: 5s
       retries: 10
     mem_limit: 192m
+    restart: unless-stopped
+
+  lgtm:
+    # Grafana + Prometheus + Tempo + Loki + OTel collector in one container (dev only).
+    # Apps export OTLP to http://localhost:4318; Grafana on http://localhost:3000 (admin/admin).
+    image: grafana/otel-lgtm:0.41.2
+    container_name: auditflow-lgtm
+    profiles: ["observability"]
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/auditflow.yaml:ro
+      - ./grafana/dashboards:/var/lib/auditflow-dashboards:ro
+    mem_limit: 1g
     restart: unless-stopped
 
   kafka-ui:

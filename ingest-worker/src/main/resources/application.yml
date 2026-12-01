@@ -20,6 +20,9 @@ spring:
     locations: classpath:db/migration
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    # W3C traceparent in Kafka headers: one trace from HTTP upload through the worker.
+    template:
+      observation-enabled: true
     consumer:
       auto-offset-reset: earliest
       enable-auto-commit: false
@@ -35,6 +38,7 @@ spring:
     listener:
       concurrency: 3
       ack-mode: record
+      observation-enabled: true
   ai:
     # Same provider switch as api-service (ADR 0001): local Ollama by default, 'provider' profile for OpenAI.
     retry:
@@ -87,6 +91,24 @@ auditflow:
     render-dpi: 150
 
 management:
+  tracing:
+    # Every request is traced locally; lower in production.
+    sampling:
+      probability: ${TRACING_SAMPLING:1.0}
+  opentelemetry:
+    resource-attributes:
+      service.namespace: auditflow
+      deployment.environment: ${DEPLOY_ENV:local}
+    tracing:
+      export:
+        otlp:
+          # grafana/otel-lgtm (deploy/docker-compose.yml, profile observability) or any OTel collector.
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+  otlp:
+    metrics:
+      export:
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        step: 15s
   endpoints:
     web:
       exposure:

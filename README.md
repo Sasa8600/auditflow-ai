@@ -24,6 +24,8 @@ See [docs/architecture.md](docs/architecture.md).
 ![Containers](docs/diagrams/containers.svg)
 
 ## Status
+**P6 (evals + observability) is in place:** a 13-case EN/IT golden set over sample FatturaPA invoices is scored by `POST /api/v1/evals/run` (routing accuracy, fact recall, citation rate, p50/p95 latency, plus optional Spring AI `RelevancyEvaluator` / `FactCheckingEvaluator` as judge). Runs are stored in MongoDB and exported as gauges. A live run against Ollama is in the `evals.yml` workflow. Traces and metrics go out over OTLP (`spring-boot-starter-opentelemetry`, Kafka observation on), with a Grafana LGTM container and an AuditFlow dashboard under the compose profile `observability` ([ADR 0013](docs/adr/0013-golden-set-evals-and-otel-observability.md)).
+
 **P5 (MCP, guardrails, cache, TOON) is in place:** every `ChatClient` gets an audit advisor, Spring AI's `SafeGuardAdvisor` (prompt-injection phrases) and a PII redaction advisor (e-mail, IBAN, card, codice fiscale, phone; on by default for hosted models). Every model call becomes an `ai.audit.events` record (tokens, latency, model, outcome, no prompt text) stored in MongoDB and served at `GET /api/v1/audit`. `/ask` answers are cached semantically in Redis Stack, per tenant and data version. Read-only invoice tools and prompts are exposed as an **MCP server** on `/mcp`. Agent tool results are sent to the model as **TOON** (41% fewer tokens than JSON on 20 invoices) ([ADR 0011](docs/adr/0011-guardrail-and-audit-advisors-and-mcp-server.md), [ADR 0012](docs/adr/0012-semantic-answer-cache-behind-a-port.md)).
 
 **P4 (agents + tools):** `POST /api/v1/chat` streams answers over SSE from one of four routed agents (document Q&A with RAG, invoice validator, compliance checker, spend analyst). Agents call typed, read-only `@Tool`s (`find_invoices`, `invoice_findings`, `monthly_spend_summary`, `top_suppliers`, `check_vat`, `search_documents`), remember the conversation in MongoDB (Spring AI chat memory), and the same queries are available as `GET /api/v1/invoices/...` ([ADR 0010](docs/adr/0010-routed-agents-with-typed-read-only-tools.md)).
@@ -99,6 +101,9 @@ curl localhost:8080/api/v1/invoices/spend/monthly
 # Guardrails, audit and cache (P5)
 curl -s localhost:8080/api/v1/ask -H 'Content-Type: application/json' -d '{"question":"Quanto è l IVA della fattura 2026/0042?"}'   # again → "cacheHit": true
 curl -s 'localhost:8080/api/v1/audit?limit=5'
+# Evals and observability (P6): upload deploy/samples/invoices first, or run scripts/run-evals.sh
+curl -s -X POST 'localhost:8080/api/v1/evals/run?judge=false' | jq .scores
+docker compose -f deploy/docker-compose.yml --profile observability up -d lgtm   # Grafana on http://localhost:3000
 # MCP: point MCP Inspector or Claude Desktop (via mcp-remote) at http://localhost:8080/mcp
 
 # Ask the configured model (shows provider + model)
@@ -136,12 +141,13 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker s
 | [P3 code walkthrough](docs/p3-code-walkthrough.md) | Indexing, hybrid search + RRF, modular RAG with citations, interview Q&A |
 | [P4 code walkthrough](docs/p4-code-walkthrough.md) | Router, agents, `@Tool`s, chat memory, SSE, interview Q&A |
 | [P5 code walkthrough](docs/p5-code-walkthrough.md) | Guardrail/audit advisors, semantic cache, MCP server, TOON, interview Q&A |
+| [P6 code walkthrough](docs/p6-code-walkthrough.md) | Golden-set evals, Spring AI evaluators, OpenTelemetry, Grafana, interview Q&A |
 
 ## Results
 <!-- fill as milestones land -->
 | Metric | Local (qwen3:8b) | Provider |
 |---|---|---|
-| Groundedness (golden set) | – | – |
+| Golden set: routing / fact recall / groundedness | run `POST /api/v1/evals/run` or the Evals workflow | – |
 | Chat p95 latency | – | – |
 | Tokens saved, TOON vs JSON (20 invoices, o200k_base) | 41% (1,922 → 1,133) | same encoding |
 | Cache hit ratio | – | – |

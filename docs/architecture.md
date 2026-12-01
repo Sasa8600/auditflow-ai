@@ -291,8 +291,8 @@ Ollama runs **natively** (not in Docker) to use the Apple GPU. Containers reach 
 | **PII / GDPR** | Redaction advisor (IBAN, card, personal codice fiscale, email, phone; partita IVA kept) last in the advisor chain, on by default for hosted models (ADR 0011); `SafeGuardAdvisor` for injection phrases; audit trail with prompt hashes only, 30-day TTL; conversation delete endpoint |
 | **Resilience** | Resilience4j around LLM calls: timeout, retry, circuit breaker; fallback to smaller model (`qwen3:4b`) |
 | **Idempotency** | `Idempotency-Key` header on upload; consumers dedupe by `(documentId, step)` |
-| **Observability** | OTel traces across HTTP → Kafka → worker; metrics: `gen_ai.client.token.usage`, latency, cache hit ratio, DLQ depth |
-| **Evaluation** | Golden Q&A set; `RelevancyEvaluator` / `FactCheckingEvaluator`; results stored in Mongo and shown in UI |
+| **Observability** | `spring-boot-starter-opentelemetry`: OTLP traces across HTTP → Kafka → worker (Kafka observation on); Spring AI `gen_ai.*` observations; `auditflow.ai.calls/latency/tokens/pii.redactions` from `MeteredAuditTrail`; Grafana LGTM + dashboard locally (ADR 0013) |
+| **Evaluation** | 13-case EN/IT golden set; deterministic routing / fact recall / citation / latency + optional `RelevancyEvaluator` / `FactCheckingEvaluator`; runs in Mongo `eval_runs`, gauges `auditflow.eval.score`; live run in `evals.yml` (ADR 0013) |
 | **Token efficiency** | TOON encoding for tabular context and tool results; JSON for structured output and tool arguments |
 | **Config** | Profiles `local` (default), `provider`, `test`; secrets via env / `.env` (never committed) |
 

@@ -16,5 +16,6 @@ Format: [MADR](https://adr.github.io/madr/)-style. One decision per file, never 
 | [0010](0010-routed-agents-with-typed-read-only-tools.md) | Routed agents with typed, read-only tools (no model-written queries) | Accepted |
 | [0011](0011-guardrail-and-audit-advisors-and-mcp-server.md) | Guardrail and audit advisors on every ChatClient, MCP server as an inbound adapter | Accepted |
 | [0012](0012-semantic-answer-cache-behind-a-port.md) | Semantic answer cache behind an application port (supersedes 0007) | Accepted |
+| [0013](0013-golden-set-evals-and-otel-observability.md) | Golden-set evals in the app, OpenTelemetry for traces and metrics | Accepted |
 
 New ADR: copy `template.md`, next number, open a PR.

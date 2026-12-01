@@ -88,6 +88,17 @@ erDiagram
         array citedChunkIds
         date occurredAt "TTL 30 d"
     }
+    EVAL_RUN {
+        string _id "run id, collection eval_runs"
+        string tenantId
+        date startedAt
+        date finishedAt
+        string provider
+        string model
+        boolean judged
+        object scores "routingAccuracy, factRecall, citationRate, relevancyRate, groundednessRate, p50/p95LatencyMs"
+        array results "per case: caseId, routedAgent, factRecall, cited, relevant, grounded, latencyMs, answer, error"
+    }
 ```
 
 Amounts are stored as `Decimal128`. Indexes: `documents {tenantId, sha256}` unique · `documents {tenantId, idempotencyKey}` unique (partial, only when present) · `invoices {tenantId, issueDate}` · `invoices {tenantId, supplier.vatNumber}` · `compliance_findings {documentId}` · `ai_audit_events {occurredAt}` TTL 30 d + `{tenantId, occurredAt}` · `processing_steps._id` = idempotency key.
