@@ -36,9 +36,13 @@ class HybridDocumentRetriever implements DocumentRetriever {
             // Fail closed: without a tenant we must not search anyone's documents.
             throw new IllegalStateException("No tenant in the RAG context");
         }
-        return search.search(tenant.toString(), query.text(), topK).stream()
+        List<Document> documents = search.search(tenant.toString(), query.text(), topK).stream()
                 .map(HybridDocumentRetriever::toDocument)
                 .toList();
+        if (query.context().get(ChatTrace.KEY) instanceof ChatTrace trace) {
+            trace.retrieved(documents); // streaming chat reads the sources from the trace
+        }
+        return documents;
     }
 
     static Document toDocument(SearchHit hit) {
