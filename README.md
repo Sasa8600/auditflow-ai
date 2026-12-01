@@ -6,7 +6,9 @@ Upload Italian e-invoices (FatturaPA), PDFs or photos of bills and compliance do
 
 `Java 21` · `Spring Boot 4` · `Spring AI 2.0` · `Kafka` · `MongoDB` · `PostgreSQL + pgvector` · `Redis` · `Ollama` · `Angular` · `OpenTelemetry` · `Helm` · `Terraform`
 
-<!-- badges: CI · coverage · SonarCloud · license -->
+[![CI](https://github.com/Sasa8600/auditflow-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Sasa8600/auditflow-ai/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Sasa8600/auditflow-ai/actions/workflows/codeql.yml/badge.svg)](https://github.com/Sasa8600/auditflow-ai/actions/workflows/codeql.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 ## Highlights
 - **Local-first, provider-portable:** Ollama by default; switch to a hosted LLM with one Spring profile ([ADR 0001](docs/adr/0001-local-first-llm-with-provider-switch.md)).
@@ -21,17 +23,70 @@ See [docs/architecture.md](docs/architecture.md).
 
 ![Containers](docs/diagrams/containers.svg)
 
-## Quick start (local)
-Prerequisites: Java 21, Docker (OrbStack/Docker Desktop), [Ollama](https://ollama.com).
+## Status
+**P1 (skeleton + ingestion) is in place:** upload → MongoDB → Kafka `doc.ingested` → `ingest-worker` (checksum validation, idempotency, retries, DLQ `doc.failed`), plus a ChatClient hello endpoint that runs on Ollama or a hosted provider by profile. See the [roadmap](docs/roadmap.md).
+
+## Modules
+| Module | Port | What it does |
+|---|---|---|
+| `common` | – | Kafka event envelope + versioned payloads (`DocIngestedV1`, `DocFailedV1`) |
+| `api-service` | 8080 | REST API, uploads, Spring AI `ChatClient`, OpenAPI |
+| `ingest-worker` | 8081 | Kafka consumers, validation, retry + DLQ |
+| `deploy/` | – | Docker Compose (Kafka KRaft, MongoDB, PostgreSQL + pgvector, Redis), Dockerfile |
+
+## Quick start (Mac mini / any machine with Docker)
+Prerequisites: Java 21, Docker ([OrbStack](https://orbstack.dev) recommended on a 16 GB Mac), [Ollama](https://ollama.com) running natively (Metal GPU).
+
 ```bash
+# 1. Models (once)
 ollama pull qwen3:8b && ollama pull nomic-embed-text
+lsof -nP -iTCP:11434 -sTCP:LISTEN          # must show 127.0.0.1:11434 only
+
+# 2. Infrastructure (Kafka, MongoDB, Postgres+pgvector, Redis; ports bound to 127.0.0.1)
 cp .env.example .env
-docker compose -f deploy/docker-compose.yml up -d
-./mvnw spring-boot:run -pl api-service        # http://localhost:8080/swagger-ui.html
-./mvnw spring-boot:run -pl ingest-worker
-cd ui && npm ci && npm start                  # http://localhost:4200
+docker compose -f deploy/docker-compose.yml --env-file .env up -d --wait
+docker compose -f deploy/docker-compose.yml --profile tools up -d kafka-ui   # optional, http://localhost:8090
+
+# 3. Build, test and install modules locally (needs Docker for Testcontainers)
+./mvnw -B install
+
+# 4. Run the services (two terminals). Load .env first; LOG_FORMAT= gives plain-text logs instead of JSON.
+set -a; source .env; set +a
+LOG_FORMAT= ./mvnw -pl api-service spring-boot:run       # http://localhost:8080/swagger-ui.html
+LOG_FORMAT= ./mvnw -pl ingest-worker spring-boot:run
 ```
-Use a hosted provider instead: `SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=… ./mvnw spring-boot:run -pl api-service`
+
+### Try it
+```bash
+# Upload a FatturaPA XML (202 Accepted + Location header)
+curl -i -X POST localhost:8080/api/v1/documents \
+  -H 'Idempotency-Key: demo-1' \
+  -F 'file=@invoice.xml;type=application/xml'
+
+# Status: RECEIVED → VALIDATED (set by ingest-worker after the checksum check)
+curl localhost:8080/api/v1/documents/<documentId>
+
+# Same Idempotency-Key or same content again → same documentId, "duplicate": true
+
+# Ask the configured model (shows provider + model)
+curl 'localhost:8080/api/v1/assistant/hello?message=Ciao,%20chi%20sei?'
+```
+
+### Switch to a hosted provider (no code change)
+```bash
+SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl api-service spring-boot:run
+```
+`application-local.yml` selects Ollama, `application-provider.yml` selects OpenAI. Models are YAML/env only (`OLLAMA_CHAT_MODEL`, `OPENAI_CHAT_MODEL`). Low on RAM? `OLLAMA_CHAT_MODEL=qwen3:4b`.
+
+### Quality gates (run on every PR)
+| Gate | Tool |
+|---|---|
+| Formatting | Spotless (palantir-java-format) – fix with `./mvnw spotless:apply` |
+| Style | Checkstyle (`config/checkstyle`) |
+| Architecture | ArchUnit: domain/application never import Spring, Kafka, Mongo or adapters |
+| Coverage | JaCoCo, ≥ 80 % lines per module |
+| Bugs | SpotBugs |
+| Security | CodeQL, Dependabot |
 
 ## Documentation
 | Doc | |
@@ -42,6 +97,7 @@ Use a hosted provider instead: `SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=�
 | [Events](docs/events.md) | Kafka topics and schemas |
 | [API](docs/api.md) | REST, SSE, MCP tools |
 | [Roadmap](docs/roadmap.md) | Phases P1–P8 |
+| [P1 code walkthrough](docs/p1-code-walkthrough.md) | Request flow, patterns, tests, interview Q&A |
 
 ## Results
 <!-- fill as milestones land -->

@@ -1,0 +1,43 @@
+package com.auditflow.api.config;
+
+import com.auditflow.api.application.AssistantService;
+import com.auditflow.api.application.DocumentService;
+import com.auditflow.api.application.port.out.DocumentEventPublisher;
+import com.auditflow.api.application.port.out.DocumentRepository;
+import com.auditflow.api.application.port.out.FileStorage;
+import com.auditflow.api.application.port.out.LlmPort;
+import com.auditflow.common.event.EventCodec;
+import java.time.Clock;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Wires the framework-free application services. */
+@Configuration(proxyBeanMethods = false)
+class ApplicationConfig {
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    EventCodec eventCodec(JsonMapper jsonMapper) {
+        return new EventCodec(jsonMapper);
+    }
+
+    @Bean
+    DocumentService documentService(
+            DocumentRepository repository,
+            FileStorage storage,
+            DocumentEventPublisher publisher,
+            UploadProperties uploadProperties,
+            Clock clock) {
+        return new DocumentService(repository, storage, publisher, uploadProperties.allowedContentTypes(), clock);
+    }
+
+    @Bean
+    AssistantService assistantService(LlmPort llm) {
+        return new AssistantService(llm);
+    }
+}

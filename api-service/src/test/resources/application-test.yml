@@ -1,0 +1,7 @@
+auditflow:
+  storage:
+    root: ${java.io.tmpdir}/auditflow-test/uploads
+logging:
+  structured:
+    format:
+      console: ""

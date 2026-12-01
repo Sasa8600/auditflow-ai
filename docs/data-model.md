@@ -17,7 +17,7 @@ erDiagram
         string contentType "xml|pdf|image"
         string sha256 "dedupe"
         string storagePath
-        string status "RECEIVED|EXTRACTED|INDEXED|FAILED"
+        string status "RECEIVED|VALIDATED|EXTRACTED|INDEXED|FAILED"
         string docType "INVOICE|CONTRACT|POLICY"
         date createdAt
         string idempotencyKey
@@ -83,7 +83,7 @@ erDiagram
     }
 ```
 
-Indexes: `documents {tenantId, sha256}` unique · `invoices {tenantId, issueDate}` · `invoices {tenantId, supplier.vatNumber}` · `ai_audit_events` TTL none (append-only, capped by retention job) · `processing_steps._id` = idempotency key.
+Indexes: `documents {tenantId, sha256}` unique · `documents {tenantId, idempotencyKey}` unique (partial, only when present) · `invoices {tenantId, issueDate}` · `invoices {tenantId, supplier.vatNumber}` · `ai_audit_events` TTL none (append-only, capped by retention job) · `processing_steps._id` = idempotency key.
 
 Migrations: **Mongock**. Validation: MongoDB JSON Schema on `invoices`.
 
