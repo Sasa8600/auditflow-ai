@@ -101,6 +101,9 @@ auditflow:
     top-k: 5
     rewrite-query: false
     snippet-chars: 240
+  evals:
+    # Golden set for POST /api/v1/evals/run; questions refer to deploy/samples/invoices.
+    golden-set: classpath:evals/golden-set.json
   cache:
     # Semantic answer cache for /ask on Redis Stack (ADR 0012); deploy/docker-compose.yml starts it.
     # If Redis is down every lookup is a miss, the API keeps working.
