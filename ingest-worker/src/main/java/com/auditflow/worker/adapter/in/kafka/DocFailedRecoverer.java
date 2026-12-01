@@ -9,6 +9,7 @@ import com.auditflow.common.event.Topics;
 import com.auditflow.worker.application.port.out.DocumentStatusUpdater;
 import com.auditflow.worker.application.port.out.ProcessingStepStore;
 import com.auditflow.worker.domain.ProcessingStep;
+import com.auditflow.worker.domain.StepStatus;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.ExecutionException;
@@ -32,7 +33,6 @@ public class DocFailedRecoverer implements ConsumerRecordRecoverer {
     static final String UNKNOWN = "unknown";
 
     private static final Logger log = LoggerFactory.getLogger(DocFailedRecoverer.class);
-    private static final ProcessingStep STEP = ProcessingStep.VALIDATE;
 
     private final KafkaTemplate<String, String> kafka;
     private final EventCodec codec;
@@ -59,16 +59,18 @@ public class DocFailedRecoverer implements ConsumerRecordRecoverer {
         String documentId = record.key() == null ? UNKNOWN : record.key().toString();
         String message = String.valueOf(cause.getMessage());
         int attempts = 1;
+        ProcessingStep step = ProcessingStep.VALIDATE;
 
         if (!UNKNOWN.equals(documentId)) {
-            attempts = Math.max(1, steps.attempts(documentId, STEP));
-            steps.markFailed(documentId, STEP, message);
+            step = failedStep(documentId);
+            attempts = Math.max(1, steps.attempts(documentId, step));
+            steps.markFailed(documentId, step, message);
             documents.markFailed(documentId);
         }
 
         var payload = new DocFailedV1(
                 documentId,
-                STEP.name(),
+                step.name(),
                 attempts,
                 cause.getClass().getSimpleName(),
                 message,
@@ -84,9 +86,10 @@ public class DocFailedRecoverer implements ConsumerRecordRecoverer {
         }
 
         log.error(
-                "Document {} sent to {} after {} attempt(s): {}",
+                "Document {} sent to {} at step {} after {} attempt(s): {}",
                 documentId,
                 Topics.DOC_FAILED,
+                step,
                 attempts,
                 payload.errorType());
         try {
@@ -98,6 +101,14 @@ public class DocFailedRecoverer implements ConsumerRecordRecoverer {
             // Rethrow so the error handler seeks back and the record is not lost.
             throw new IllegalStateException("Could not publish doc.failed for " + documentId, e);
         }
+    }
+
+    /** The pipeline runs VALIDATE then EXTRACT: once VALIDATE is done, EXTRACT is what failed. */
+    private ProcessingStep failedStep(String documentId) {
+        boolean validated = steps.status(documentId, ProcessingStep.VALIDATE)
+                .filter(StepStatus.DONE::equals)
+                .isPresent();
+        return validated ? ProcessingStep.EXTRACT : ProcessingStep.VALIDATE;
     }
 
     private String tenantOf(ConsumerRecord<?, ?> record) {

@@ -10,7 +10,7 @@ public interface ProcessIngestedDocumentUseCase {
 
     /** What happened to the event. */
     enum Outcome {
-        VALIDATED,
+        EXTRACTED,
         ALREADY_DONE
     }
 }

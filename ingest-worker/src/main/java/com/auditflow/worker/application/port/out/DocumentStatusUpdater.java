@@ -5,5 +5,7 @@ public interface DocumentStatusUpdater {
 
     void markValidated(String documentId);
 
+    void markExtracted(String documentId);
+
     void markFailed(String documentId);
 }

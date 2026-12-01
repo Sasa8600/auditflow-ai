@@ -16,8 +16,11 @@ spring:
     consumer:
       auto-offset-reset: earliest
       enable-auto-commit: false
+      # LLM extraction can take a minute per document: small batches, generous poll interval.
+      max-poll-records: 10
       properties:
         isolation.level: read_committed
+        max.poll.interval.ms: 600000
     producer:
       acks: all
       properties:
