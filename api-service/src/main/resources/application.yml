@@ -17,6 +17,13 @@ spring:
       max-request-size: 21MB
   mongodb:
     uri: ${MONGO_URI:mongodb://localhost:27017/auditflow}
+  datasource:
+    url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/auditflow}
+    username: ${POSTGRES_USER:auditflow}
+    password: ${POSTGRES_PASSWORD:change-me}
+  flyway:
+    # V1__document_chunk.sql ships in the common jar; both services may run it, Flyway locks the history table.
+    locations: classpath:db/migration
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -43,6 +50,15 @@ spring:
       audio:
         speech: none
         transcription: none
+    vectorstore:
+      pgvector:
+        # Schema is owned by Flyway (common/src/main/resources/db/migration), not by Spring AI.
+        initialize-schema: false
+        schema-validation: false
+        table-name: document_chunk
+        dimensions: 768
+        distance-type: COSINE_DISTANCE
+        index-type: HNSW
 
 auditflow:
   storage:
@@ -57,6 +73,10 @@ auditflow:
       - image/png
   kafka:
     send-timeout: 5s
+  search:
+    candidate-multiplier: 4
+    rrf-k: 60
+    similarity-threshold: 0.3
 
 management:
   endpoints:
