@@ -104,8 +104,9 @@ class IngestPipelineIntegrationTest {
         insertDocument(id);
 
         send(id, sha256(content), path);
+        // The indexer may already have moved the status on to INDEXED.
         await().atMost(Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(documentStatus(id)).isEqualTo("EXTRACTED"));
+                .untilAsserted(() -> assertThat(documentStatus(id)).isIn("EXTRACTED", "INDEXED"));
 
         Document invoice = mongo.findOne(query(where("_id").is(id)), Document.class, "invoices");
         assertThat(invoice.getString("tenantId")).isEqualTo("t-1");
