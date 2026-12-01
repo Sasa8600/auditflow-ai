@@ -1,0 +1,10 @@
+auditflow:
+  worker:
+    retry:
+      initial-interval: 100ms
+      multiplier: 2.0
+      max-retries: 2
+logging:
+  structured:
+    format:
+      console: ""

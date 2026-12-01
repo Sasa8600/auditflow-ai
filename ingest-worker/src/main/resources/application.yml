@@ -1,0 +1,50 @@
+server:
+  port: ${WORKER_PORT:8081}
+
+spring:
+  application:
+    name: ingest-worker
+  threads:
+    virtual:
+      enabled: true
+  mongodb:
+    uri: ${MONGO_URI:mongodb://localhost:27017/auditflow}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      properties:
+        isolation.level: read_committed
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+    listener:
+      concurrency: 3
+      ack-mode: record
+
+auditflow:
+  worker:
+    group-id: ingest-worker
+    retry:
+      initial-interval: 1s
+      multiplier: 4.0
+      max-retries: 3
+  kafka:
+    send-timeout: 5s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:ecs}
