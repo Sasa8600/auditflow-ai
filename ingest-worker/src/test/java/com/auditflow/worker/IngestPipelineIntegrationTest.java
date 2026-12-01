@@ -124,8 +124,9 @@ class IngestPipelineIntegrationTest {
         assertThat(extracted.payload().confidence()).isEqualTo(1.0);
         assertThat(extracted.payload().findings()).isZero();
 
-        // P3: doc.extracted → chunks in pgvector (tenant from metadata) → doc.chunked → INDEXED
-        await().atMost(Duration.ofSeconds(20))
+        // P3: doc.extracted → chunks in pgvector (tenant from metadata) → doc.chunked → INDEXED.
+        // Generous timeout: the indexer group joins after the extractor group on a cold broker.
+        await().atMost(Duration.ofSeconds(60))
                 .untilAsserted(() -> assertThat(documentStatus(id)).isEqualTo("INDEXED"));
         EventEnvelope<DocChunkedV1> chunked = awaitEvent(Topics.DOC_CHUNKED, id, DocChunkedV1.class);
         assertThat(chunked.payload().chunks()).isPositive();
