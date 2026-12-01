@@ -1,0 +1,8 @@
+# Grafana dashboard provider for grafana/otel-lgtm (mounted by deploy/docker-compose.yml).
+apiVersion: 1
+providers:
+  - name: auditflow
+    folder: AuditFlow
+    type: file
+    options:
+      path: /var/lib/auditflow-dashboards
