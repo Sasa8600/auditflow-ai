@@ -77,6 +77,10 @@ auditflow:
     candidate-multiplier: 4
     rrf-k: 60
     similarity-threshold: 0.3
+  rag:
+    top-k: 5
+    rewrite-query: false
+    snippet-chars: 240
 
 management:
   endpoints:
