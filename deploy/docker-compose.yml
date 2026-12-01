@@ -7,7 +7,7 @@ name: auditflow
 
 services:
   kafka:
-    image: apache/kafka:4.1.1
+    image: apache/kafka:4.3.1
     container_name: auditflow-kafka
     ports:
       - "127.0.0.1:9092:9092"
