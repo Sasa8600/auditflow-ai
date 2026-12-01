@@ -3,10 +3,17 @@ spring:
   ai:
     model:
       chat: openai
+      embedding: openai
     openai:
       api-key: ${OPENAI_API_KEY}
       chat:
         model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+      embedding:
+        model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+        # Same 768 dims as nomic-embed-text, so one pgvector column serves both profiles (ADR 0009).
+        dimensions: 768
 auditflow:
+  indexing:
+    embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
   extraction:
     vision-model: ${OPENAI_VISION_MODEL:gpt-4o-mini}

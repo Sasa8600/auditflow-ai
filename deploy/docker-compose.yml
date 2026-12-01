@@ -2,6 +2,7 @@
 # Apps run on the host (./mvnw spring-boot:run); Ollama runs natively on the host for Metal GPU.
 #   docker compose -f deploy/docker-compose.yml up -d
 #   docker compose -f deploy/docker-compose.yml --profile tools up -d   # + Kafka UI
+#   docker compose -f deploy/docker-compose.yml --profile observability up -d   # + Grafana LGTM (OTel)
 # All ports bind to 127.0.0.1 only.
 name: auditflow
 
@@ -77,9 +78,11 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7.4-alpine
+    # Redis Stack: RediSearch vector index for the semantic answer cache (ADR 0012).
+    image: redis/redis-stack-server:7.4.0-v8
     container_name: auditflow-redis
-    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    environment:
+      REDIS_ARGS: "--maxmemory 128mb --maxmemory-policy allkeys-lru --save ''"
     ports:
       - "127.0.0.1:6379:6379"
     healthcheck:
@@ -89,6 +92,51 @@ services:
       retries: 10
     mem_limit: 192m
     restart: unless-stopped
+
+  lgtm:
+    # Grafana + Prometheus + Tempo + Loki + OTel collector in one container (dev only).
+    # Apps export OTLP to http://localhost:4318; Grafana on http://localhost:3000 (admin/admin).
+    image: grafana/otel-lgtm:0.41.2
+    container_name: auditflow-lgtm
+    profiles: ["observability"]
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/auditflow.yaml:ro
+      - ./grafana/dashboards:/var/lib/auditflow-dashboards:ro
+    mem_limit: 1g
+    restart: unless-stopped
+
+  web:
+    # Angular UI behind nginx; proxies /api to the api-service running on the host (./mvnw spring-boot:run).
+    build: ../web
+    image: auditflow-web:local
+    container_name: auditflow-web
+    profiles: ["ui"]
+    ports:
+      - "127.0.0.1:4200:8080"
+    environment:
+      API_URL: http://host.docker.internal:8080
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    mem_limit: 128m
+
+  keycloak:
+    # Identity provider for auditflow.security.enabled=true (dev mode, demo users giulia/marco).
+    image: quay.io/keycloak/keycloak:26.4
+    container_name: auditflow-keycloak
+    profiles: ["auth"]
+    command: ["start-dev", "--import-realm"]
+    ports:
+      - "127.0.0.1:8180:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes:
+      - ./keycloak/auditflow-realm.json:/opt/keycloak/data/import/auditflow-realm.json:ro
+    mem_limit: 768m
 
   kafka-ui:
     image: ghcr.io/kafbat/kafka-ui:latest

@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "auditflow.fullname" . }}-test-health
+  labels:
+    {{- include "auditflow.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: curl
+      image: curlimages/curl:8.17.0
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: [ALL] }
+      command: ["sh", "-c"]
+      args:
+        - >-
+          curl -fsS http://{{ include "auditflow.fullname" . }}-api-service:{{ .Values.apiService.port }}/actuator/health/readiness &&
+          curl -fsS http://{{ include "auditflow.fullname" . }}-ingest-worker:{{ .Values.ingestWorker.port }}/actuator/health/readiness

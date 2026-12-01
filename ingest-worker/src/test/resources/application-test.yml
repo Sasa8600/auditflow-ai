@@ -8,3 +8,13 @@ logging:
   structured:
     format:
       console: ""
+management:
+  # No collector in tests: keep traces and metrics in memory.
+  tracing:
+    export:
+      otlp:
+        enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false

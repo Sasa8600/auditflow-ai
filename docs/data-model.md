@@ -52,26 +52,28 @@ erDiagram
     }
     PROCESSING_STEP {
         string _id "documentId:step"
-        string step "EXTRACT|CHUNK|EMBED"
+        string step "VALIDATE|EXTRACT|INDEX"
         string status
         int attempts
         date updatedAt
     }
     CONVERSATION {
-        string _id
+        string _id "UUID, collection conversations"
         string tenantId
-        string userId
+        string title "first message, 80 chars"
         date createdAt
+        date updatedAt
     }
     CHAT_MESSAGE {
-        string conversationId
-        string role
-        string content "PII-redacted"
-        date timestamp
+        string _id "conversation id, collection chat_memory"
+        array messages "ordered [{type USER|ASSISTANT|SYSTEM, content}]"
+        date updatedAt
     }
     AI_AUDIT_EVENT {
-        string _id
+        string _id "event id, collection ai_audit_events"
         string tenantId
+        string correlationId
+        string operation "ask|chat|router|assistant|chat-client"
         string conversationId
         string agent
         string model
@@ -80,41 +82,56 @@ erDiagram
         int promptTokens
         int completionTokens
         long latencyMs
+        string outcome "OK|BLOCKED|ERROR"
+        int piiRedactions
         boolean cacheHit
         array citedChunkIds
-        date timestamp
+        date occurredAt "TTL 30 d"
+    }
+    EVAL_RUN {
+        string _id "run id, collection eval_runs"
+        string tenantId
+        date startedAt
+        date finishedAt
+        string provider
+        string model
+        boolean judged
+        object scores "routingAccuracy, factRecall, citationRate, relevancyRate, groundednessRate, p50/p95LatencyMs"
+        array results "per case: caseId, routedAgent, factRecall, cited, relevant, grounded, latencyMs, answer, error"
     }
 ```
 
-Amounts are stored as `Decimal128`. Indexes: `documents {tenantId, sha256}` unique · `documents {tenantId, idempotencyKey}` unique (partial, only when present) · `invoices {tenantId, issueDate}` · `invoices {tenantId, supplier.vatNumber}` · `compliance_findings {documentId}` · `ai_audit_events` TTL none (append-only, capped by retention job) · `processing_steps._id` = idempotency key.
+Amounts are stored as `Decimal128`. Indexes: `documents {tenantId, sha256}` unique · `documents {tenantId, idempotencyKey}` unique (partial, only when present) · `invoices {tenantId, issueDate}` · `invoices {tenantId, supplier.vatNumber}` · `compliance_findings {documentId}` · `ai_audit_events {occurredAt}` TTL 30 d + `{tenantId, occurredAt}` · `processing_steps._id` = idempotency key.
 
 Migrations: **Mongock**. Validation: MongoDB JSON Schema on `invoices`.
 
 ## PostgreSQL + pgvector
 
 ```sql
-CREATE EXTENSION IF NOT EXISTS vector;
-
+-- common/src/main/resources/db/migration/V1__document_chunk.sql (Flyway, ADR 0009)
 CREATE TABLE document_chunk (
-    id            UUID PRIMARY KEY,
-    tenant_id     TEXT        NOT NULL,
-    document_id   TEXT        NOT NULL,
-    chunk_index   INT         NOT NULL,
-    content       TEXT        NOT NULL,
-    metadata      JSONB       NOT NULL DEFAULT '{}',   -- docType, page, supplier, date
-    embedding     VECTOR(768) NOT NULL,                 -- nomic-embed-text = 768 dims
-    content_tsv   TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', content)) STORED,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (document_id, chunk_index)
+    id          UUID PRIMARY KEY,                       -- name-based UUID of documentId:chunkIndex
+    content     TEXT        NOT NULL,
+    metadata    JSONB       NOT NULL DEFAULT '{}',      -- tenantId, documentId, chunkIndex, fileName, invoiceNumber, supplierName, issueDate, ...
+    embedding   VECTOR(768) NOT NULL,                   -- nomic-embed-text = 768 dims (OpenAI asked for 768 too)
+    tenant_id   TEXT GENERATED ALWAYS AS (metadata ->> 'tenantId') STORED,
+    document_id TEXT GENERATED ALWAYS AS (metadata ->> 'documentId') STORED,
+    chunk_index INT  GENERATED ALWAYS AS ((metadata ->> 'chunkIndex')::int) STORED,
+    content_tsv TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', content)) STORED,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX ON document_chunk USING hnsw (embedding vector_cosine_ops);
 CREATE INDEX ON document_chunk USING gin (content_tsv);
-CREATE INDEX ON document_chunk (tenant_id);
+CREATE INDEX ON document_chunk (tenant_id, document_id);
 ```
-Hybrid search = top-k vector + top-k full-text → **Reciprocal Rank Fusion** → optional LLM rerank. Migrations: **Flyway**. Changing embedding model ⇒ new column/table + re-index job.
+Spring AI's `PgVectorStore` writes only `id, content, metadata, embedding`; Postgres fills the generated columns.
+Hybrid search = top-k×4 vector + top-k×4 full-text → **Reciprocal Rank Fusion** (k = 60) → top-k. Migrations: **Flyway** (both services run them; the history table lock makes that safe). Changing embedding model ⇒ new column/table + re-index job.
 
 ## Redis
+Redis Stack (RediSearch), used by the semantic answer cache (ADR 0012).
+
 | Key | Value | TTL |
 |---|---|---|
-| `cache:{tenant}:{agent}:{dataVersion}` (vector index) | answer, citations, model | 24 h |
-| `dataversion:{tenant}` | counter, bumped on new index | – |
+| `auditflow:answer-cache:{id}` (index `auditflow-answer-cache`) | question text, embedding, `scope` TAG = `sha256(tenant\|dataVersion)` | 24 h |
+| `auditflow:answer:{id}` | `GroundedAnswer` JSON (answer, citations, model) | 24 h |
+| `auditflow:data-version:{tenant}` | counter, `INCR` on every `doc.chunked` | – |

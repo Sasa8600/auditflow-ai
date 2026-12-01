@@ -29,6 +29,10 @@
         <spring-ai.version>2.0.3</spring-ai.version>
         <springdoc.version>3.0.3</springdoc.version>
         <archunit.version>1.5.1</archunit.version>
+        <!-- Boot 4.0 manages Jedis 7.0; Spring AI's RedisVectorStore needs the 7.4 RedisClient API. -->
+        <jedis.version>7.4.1</jedis.version>
+        <jtoon.version>3.0.2</jtoon.version>
+        <jtokkit.version>1.1.0</jtokkit.version>
 
         <spotless.version>3.12.0</spotless.version>
         <palantir-java-format.version>2.103.0</palantir-java-format.version>
@@ -43,6 +47,16 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>dev.toonformat</groupId>
+                <artifactId>jtoon</artifactId>
+                <version>${jtoon.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.knuddels</groupId>
+                <artifactId>jtokkit</artifactId>
+                <version>${jtokkit.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.ai</groupId>
                 <artifactId>spring-ai-bom</artifactId>

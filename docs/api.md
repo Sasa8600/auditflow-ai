@@ -1,6 +1,6 @@
 # REST API (v1)
 
-Base path `/api/v1`. Auth: Bearer JWT (Keycloak). Errors: `application/problem+json` (RFC 9457). OpenAPI at `/v3/api-docs`, UI at `/swagger-ui.html`.
+Base path `/api/v1`. Auth: Bearer JWT (Keycloak) when `auditflow.security.enabled=true` (ADR 0015); the tenant comes from the `tenant_id` claim. With security off (local default) everything is open and `X-Tenant-Id` or the default tenant is used. Errors: `application/problem+json` (RFC 9457). OpenAPI at `/v3/api-docs`, UI at `/swagger-ui.html`.
 
 | Method | Path | Description | Role |
 |---|---|---|---|
@@ -8,27 +8,42 @@ Base path `/api/v1`. Auth: Bearer JWT (Keycloak). Errors: `application/problem+j
 | `GET` | `/documents/{id}` | Status + metadata | USER |
 | `GET` | `/documents/{id}/events` | SSE stream of processing status | USER |
 | `GET` | `/documents?status=&type=&page=` | List | USER |
-| `GET` | `/invoices?from=&to=&supplier=&category=` | Extracted invoices | USER |
-| `GET` | `/invoices/{id}/findings` | Compliance findings with citations | USER |
-| `POST` | `/chat` | `{conversationId?, message, lang?}` → SSE tokens + final `{answer, citations, agent, cacheHit}` | USER |
+| `GET` | `/invoices?from=&to=&supplier=&invoiceNumber=&limit=` | Extracted invoices, newest first (P4) | USER |
+| `GET` | `/invoices/{id}/findings` | Compliance findings (document id or invoice number) (P4) | USER |
+| `GET` | `/invoices/spend/monthly?from=&to=` · `/invoices/spend/suppliers?from=&to=&limit=` | Spend aggregations (P4) | USER |
+| `GET` | `/invoices/vat-check/{vatNumber}` | Offline partita IVA check (P4) | USER |
+| `POST` | `/search` | `{query, topK?}` → hybrid hits `[{chunkId, documentId, chunkIndex, fileName, content, score, vectorRank, keywordRank, metadata}]` (P3) | USER |
+| `POST` | `/ask` | `{question}` → `{answer, citations[{index, documentId, chunkIndex, fileName, snippet, score, cited}], provider, model, latencyMs, cacheHit}` (P3, one-shot RAG; P5 semantic cache) | USER |
+| `POST` | `/chat` | `{conversationId?, message}` → SSE `meta`, `token`, `tool`, `final {conversationId, agent, answer, citations, tools}`, `error` (P4) | USER |
 | `GET` | `/conversations/{id}` | History | USER |
 | `DELETE` | `/conversations/{id}` | Delete (GDPR) | USER |
-| `GET` | `/audit?conversationId=&from=` | AI audit trail | AUDITOR |
-| `POST` | `/evals/run` | Run golden-set evaluation | ADMIN |
-| `GET` | `/evals/latest` | Latest eval scores | AUDITOR |
+| `GET` | `/audit?limit=` | AI audit trail, newest first: `[{id, occurredAt, tenantId, operation, agent, provider, model, promptSha256, promptTokens, completionTokens, latencyMs, outcome, piiRedactions, cacheHit, citedChunkIds}]` (P5) | AUDITOR |
+| `POST` | `/evals/run?judge=true` | Run the golden set now (synchronous): `{id, provider, model, judged, scores{routingAccuracy, factRecall, citationRate, relevancyRate, groundednessRate, p50LatencyMs, p95LatencyMs}, results[]}` (P6) | ADMIN |
+| `GET` | `/evals/latest` | Latest run, `404` if none (P6) | AUDITOR |
 | `POST` | `/gdpr/export` · `/gdpr/delete` | Tenant/user data export or erase | ADMIN |
 
 ## MCP server tools (`/mcp`)
+Streamable HTTP, server `auditflow-mcp`, tenant from `auditflow.mcp.tenant` (P5). All tools are read-only.
+
 | Tool | Description |
 |---|---|
-| `find_invoices` | Filter invoices by date/supplier/category |
-| `monthly_spend_summary` | Aggregated spend per month/category |
-| `search_documents` | Hybrid search with citations |
-| `check_vat` | Validate VAT rate/number for an invoice |
+| `find_invoices` | `from?, to?, supplier?, invoiceNumber?, limit?` → invoices, newest first |
+| `invoice_findings` | `invoice` (document id or number) → compliance findings |
+| `monthly_spend_summary` | `from?, to?` → net/VAT/gross per month |
+| `top_suppliers` | `from?, to?, limit?` → suppliers by gross spend |
+| `check_vat_number` | `vatNumber` → offline partita IVA check |
+| `search_documents` | `query, topK?` → passages from hybrid search |
+
+| Prompt | Arguments |
+|---|---|
+| `supplier_review` | `supplier` |
+| `month_close_check` | `month` (YYYY-MM) |
 
 ## SSE event format (`/chat`)
 ```
+event: meta      data: {"conversationId":"…","agent":"SPEND_ANALYST"}
+event: tool      data: {"name":"monthly_spend_summary","arguments":"{from=null, to=null}"}
 event: token     data: {"t":"La spesa"}
-event: tool      data: {"name":"monthly_spend_summary","status":"done"}
-event: final     data: {"answer":"…","citations":[{"documentId":"…","chunk":3}],"agent":"SpendAnalyst","cacheHit":false}
+event: final     data: {"conversationId":"…","agent":"SPEND_ANALYST","answer":"…","citations":[{"index":1,"documentId":"…","chunkIndex":3,"cited":true}],"tools":["monthly_spend_summary"]}
+event: error     data: {"message":"The ollama chat model failed, please retry"}
 ```

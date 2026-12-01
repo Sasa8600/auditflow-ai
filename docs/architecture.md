@@ -65,7 +65,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    ui["<b>ui</b><br/>Angular (Signals)<br/>upload · chat · citations"]
+    ui["<b>web</b><br/>Angular 22 (zoneless, signals) + nginx<br/>upload · chat · citations · evals"]
     kc["<b>Keycloak</b><br/>OIDC"]
 
     subgraph app["Spring Boot 4 services"]
@@ -102,7 +102,7 @@ flowchart LR
 |---|---|---|
 | `api-service` | Sync user traffic: upload, chat (SSE), agents, MCP server, audit publishing | Replicas (stateless) |
 | `ingest-worker` | Async pipeline: parse → extract → validate → chunk → embed | Kafka partitions / consumer instances |
-| `ui` | Angular SPA | Static hosting |
+| `web` | Angular SPA (EN/IT) served by nginx, which proxies `/api` (same origin, SSE unbuffered) | Replicas (static) |
 
 ---
 
@@ -120,23 +120,22 @@ flowchart TB
         router["AgentRouter<br/>(routing pattern)"]
         validator["InvoiceValidatorAgent"]
         compliance["ComplianceCheckerAgent"]
-        analyst["SpendAnalystAgent<br/>(Text-to-Mongo, read-only)"]
+        analyst["SpendAnalystAgent<br/>(typed read-only tools, ADR 0010)"]
         tools["Tools (@Tool)<br/>findInvoices · monthlySummary<br/>searchDocs · checkVat"]
     end
 
-    subgraph chain["ChatClient advisor chain (order)"]
-        a1["1 PiiRedactionAdvisor"]
-        a2["2 SemanticCacheAdvisor"]
+    subgraph chain["ChatClient advisor chain (order, ADR 0011)"]
+        a1["1 AuditAdvisor"]
+        a2["2 SafeGuardAdvisor"]
         a3["3 MessageChatMemoryAdvisor"]
-        a4["4 RetrievalAugmentationAdvisor<br/>(hybrid search + rerank)"]
-        a5["5 AuditAdvisor"]
-        a6["6 SimpleLoggerAdvisor"]
+        a4["4 RetrievalAugmentationAdvisor<br/>(hybrid search + RRF)"]
+        a5["5 PiiRedactionAdvisor"]
     end
 
     subgraph out["adapter/out"]
         mongoRepo["Mongo repositories"]
         vs["PgVectorStore + FTS"]
-        cache["Redis"]
+        cache["Redis answer cache<br/>(ADR 0012, used by /ask)"]
         kafkaPub["Kafka publisher"]
         llm["ChatModel / EmbeddingModel<br/>(Ollama | provider)"]
     end
@@ -146,11 +145,12 @@ flowchart TB
     mcpSrv --> tools
     router --> validator & compliance & analyst
     validator & compliance & analyst --> tools
-    router --> a1 --> a2 --> a3 --> a4 --> a5 --> a6 --> llm
-    a2 --> cache
+    router --> a1 --> a2 --> a3 --> a4 --> a5 --> llm
+    a1 --> kafkaPub
     a3 --> mongoRepo
     a4 --> vs
-    a5 --> kafkaPub
+    askSvc["QuestionAnsweringService (/ask)"] --> cache
+    askSvc --> a1
     tools --> mongoRepo & vs
 ```
 
@@ -215,7 +215,7 @@ sequenceDiagram
     participant API as ChatController
     participant R as AgentRouter
     participant ADV as Advisor chain
-    participant C as Redis cache
+    participant C as Redis answer cache
     participant V as Hybrid search (pgvector + FTS)
     participant T as Tools
     participant O as Ollama
@@ -225,21 +225,17 @@ sequenceDiagram
     API->>R: route(message)
     R->>O: classify intent (structured output)
     R->>ADV: prompt for chosen agent
-    ADV->>ADV: redact PII
-    ADV->>C: semantic cache lookup
-    alt cache hit (similarity ≥ threshold)
-        C-->>U: cached answer (stream)
-    else miss
-        ADV->>ADV: load chat memory (Mongo)
-        ADV->>V: retrieve top-k chunks → rerank
-        ADV->>O: prompt + context (TOON) + tool schemas
-        loop tool calls
-            O-->>T: call findInvoices / monthlySummary / checkVat
-            T-->>O: results (TOON)
-        end
-        O-->>U: streamed answer + citations
-        ADV->>C: store answer
+    ADV->>ADV: audit start · SafeGuard (refuse injection phrases)
+    ADV->>ADV: load chat memory (Mongo)
+    ADV->>V: retrieve top-k chunks (vector + FTS, RRF)
+    ADV->>ADV: redact PII (hosted provider only)
+    ADV->>O: prompt + context + tool schemas
+    loop tool calls
+        O-->>T: call find_invoices / monthly_spend_summary / check_vat
+        T-->>O: results (TOON)
     end
+    O-->>U: streamed answer + citations
+    Note over C: /ask only: semantic answer cache before RAG (ADR 0012)
     ADV->>K: ai.audit.events (prompt hash, model, tokens, latency, citations)
 ```
 
@@ -281,9 +277,21 @@ flowchart TB
 Ollama runs **natively** (not in Docker) to use the Apple GPU. Containers reach it via `host.docker.internal:11434`; the port is never published to the network.
 
 ### 7.2 Kubernetes (demo / cloud)
-- Helm chart per service + umbrella chart; `kind` on the Mac mini for demos.
-- Terraform modules for Azure AKS (or AWS EKS) + managed Postgres + Event Hubs/MSK (optional, cost-controlled).
-- Hosted provider profile in cloud (no GPU needed).
+```mermaid
+flowchart LR
+    user["Browser / MCP client"] --> ing["Ingress (nginx)<br/>/ → web · /api, /mcp → api-service"]
+    ing --> web["web (nginx + SPA) ×2"]
+    ing --> api["api-service ×2–6 (HPA, PDB)"]
+    api -->|Kafka| wk["ingest-worker ×1–3"]
+    api & wk --> pvc[("uploads PVC (RWX)")]
+    api & wk --> pg[("PostgreSQL + pgvector<br/>Flexible Server / RDS")]
+    api & wk --> infra["Kafka · MongoDB · Redis Stack<br/>(in-cluster for the demo)"]
+    api & wk --> llm["Hosted model (provider profile)<br/>or host Ollama on kind"]
+    kc["Keycloak"] -. JWT .-> api
+```
+- One Helm chart (`deploy/helm/auditflow`) for the three workloads; `values-kind.yaml` + `deploy/kind` for local, `scripts/kind-up.sh` does it all (ADR 0016).
+- Terraform for Azure (AKS, ACR, Flexible Server, Key Vault) and AWS (VPC, EKS, ECR, RDS) in `infra/terraform`, EU regions by default.
+- Release: tag `vX.Y.Z` → GHCR images with SBOM + provenance, chart as OCI artifact, GitHub release.
 
 ---
 
@@ -291,12 +299,12 @@ Ollama runs **natively** (not in Docker) to use the Apple GPU. Containers reach 
 
 | Concern | Approach |
 |---|---|
-| **Security** | OAuth2 resource server (Keycloak JWT), roles `USER`, `AUDITOR`, `ADMIN`; tenant id in token claim and every query |
-| **PII / GDPR** | Redaction advisor (IBAN, codice fiscale, partita IVA, email, phone) before any LLM call; data export & delete endpoints; retention policy on raw docs |
+| **Security** | OAuth2 resource server (Keycloak JWT) behind `auditflow.security.enabled`; roles `USER`, `AUDITOR`, `ADMIN`; tenant only from the `tenant_id` claim when authenticated (ADR 0015). Locally off, ports on 127.0.0.1. Pods non-root, seccomp, dropped capabilities, optional NetworkPolicies |
+| **PII / GDPR** | Redaction advisor (IBAN, card, personal codice fiscale, email, phone; partita IVA kept) last in the advisor chain, on by default for hosted models (ADR 0011); `SafeGuardAdvisor` for injection phrases; audit trail with prompt hashes only, 30-day TTL; conversation delete endpoint |
 | **Resilience** | Resilience4j around LLM calls: timeout, retry, circuit breaker; fallback to smaller model (`qwen3:4b`) |
 | **Idempotency** | `Idempotency-Key` header on upload; consumers dedupe by `(documentId, step)` |
-| **Observability** | OTel traces across HTTP → Kafka → worker; metrics: `gen_ai.client.token.usage`, latency, cache hit ratio, DLQ depth |
-| **Evaluation** | Golden Q&A set; `RelevancyEvaluator` / `FactCheckingEvaluator`; results stored in Mongo and shown in UI |
+| **Observability** | `spring-boot-starter-opentelemetry`: OTLP traces across HTTP → Kafka → worker (Kafka observation on); Spring AI `gen_ai.*` observations; `auditflow.ai.calls/latency/tokens/pii.redactions` from `MeteredAuditTrail`; Grafana LGTM + dashboard locally (ADR 0013) |
+| **Evaluation** | 13-case EN/IT golden set; deterministic routing / fact recall / citation / latency + optional `RelevancyEvaluator` / `FactCheckingEvaluator`; runs in Mongo `eval_runs`, gauges `auditflow.eval.score`; live run in `evals.yml` (ADR 0013) |
 | **Token efficiency** | TOON encoding for tabular context and tool results; JSON for structured output and tool arguments |
 | **Config** | Profiles `local` (default), `provider`, `test`; secrets via env / `.env` (never committed) |
 
@@ -307,4 +315,4 @@ Ollama runs **natively** (not in Docker) to use the Apple GPU. Containers reach 
 | 16 GB RAM pressure | Memory limits, on-demand observability stack, smaller fallback model |
 | Local model quality for extraction | Deterministic FatturaPA XML parser first; LLM only for PDFs/images; validation + eval set |
 | Hallucinated answers | Citations mandatory, groundedness evals, "I don't know" prompt policy |
-| Text-to-Mongo injection | Allow-list of read-only aggregation stages, schema-bound collections, max docs limit |
+| Text-to-Mongo injection | Avoided: typed read-only tools with bounded parameters instead of model-written queries (ADR 0010) |

@@ -1,0 +1,33 @@
+.dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  margin: 1rem 0;
+  border: 2px dashed var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  &.dragging {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  input {
+    display: none;
+  }
+}
+.steps {
+  margin-left: 0.5rem;
+}
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 3px;
+  border-radius: 50%;
+  background: var(--border);
+  &.done {
+    background: var(--ok);
+  }
+}

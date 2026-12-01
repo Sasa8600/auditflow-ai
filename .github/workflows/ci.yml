@@ -47,6 +47,69 @@ jobs:
           path: "*/target/*-SNAPSHOT.jar"
           retention-days: 3
 
+  web:
+    name: Web UI (format, tests + coverage, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+      - run: npm run format:check
+      # Vitest; fails under the coverage thresholds in angular.json
+      - run: npm run test:coverage
+      - run: npm run build
+
+      - name: Build image
+        run: docker build -t auditflow-web:${{ github.sha }} .
+
+  helm:
+    name: Helm chart (lint, render, kubeconform)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v4
+      - name: Lint
+        run: |
+          helm lint deploy/helm/auditflow --strict
+          helm lint deploy/helm/auditflow --strict -f deploy/helm/auditflow/values-kind.yaml
+      - name: Validate rendered manifests against the Kubernetes schema
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          SECURED="--set security.enabled=true --set security.issuerUri=https://keycloak.example.com/realms/auditflow --set networkPolicy.enabled=true"
+          for args in "" "-f deploy/helm/auditflow/values-kind.yaml" "$SECURED"; do
+            helm template auditflow deploy/helm/auditflow $args \
+              | ./kubeconform -strict -summary -kubernetes-version 1.33.0
+          done
+          ./kubeconform -strict -summary -kubernetes-version 1.33.0 deploy/kind/infra.yaml
+
+  terraform:
+    name: Terraform (fmt, validate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        stack: [azure, aws]
+    defaults:
+      run:
+        working-directory: infra/terraform/${{ matrix.stack }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+
   images:
     name: Docker images
     needs: build

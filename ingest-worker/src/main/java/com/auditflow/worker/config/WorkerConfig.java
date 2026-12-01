@@ -4,14 +4,22 @@ import com.auditflow.common.event.EventCodec;
 import com.auditflow.common.event.InvalidEventException;
 import com.auditflow.common.event.Topics;
 import com.auditflow.worker.adapter.in.kafka.DocFailedRecoverer;
+import com.auditflow.worker.adapter.out.vector.IndexingProperties;
 import com.auditflow.worker.application.ChecksumMismatchException;
+import com.auditflow.worker.application.DocumentIndexingService;
+import com.auditflow.worker.application.IndexSourceMissingException;
 import com.auditflow.worker.application.IngestedDocumentProcessor;
 import com.auditflow.worker.application.InvoiceExtractionException;
 import com.auditflow.worker.application.InvoiceExtractionService;
+import com.auditflow.worker.application.InvoiceTextRenderer;
 import com.auditflow.worker.application.InvoiceValidator;
 import com.auditflow.worker.application.UnsupportedDocumentException;
+import com.auditflow.worker.application.port.out.ChunkIndex;
+import com.auditflow.worker.application.port.out.DocumentCatalog;
 import com.auditflow.worker.application.port.out.DocumentStatusUpdater;
+import com.auditflow.worker.application.port.out.DocumentTextReader;
 import com.auditflow.worker.application.port.out.ExtractionEventPublisher;
+import com.auditflow.worker.application.port.out.IndexingEventPublisher;
 import com.auditflow.worker.application.port.out.InvoiceExtractor;
 import com.auditflow.worker.application.port.out.InvoiceStore;
 import com.auditflow.worker.application.port.out.ProcessingStepStore;
@@ -30,7 +38,7 @@ import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Wiring for the worker: pipeline (validate, extract), retry/DLQ error handler and topics. */
+/** Wiring for the worker: pipeline (validate, extract, index), retry/DLQ error handler and topics. */
 @Configuration(proxyBeanMethods = false)
 class WorkerConfig {
 
@@ -67,6 +75,26 @@ class WorkerConfig {
     }
 
     @Bean
+    InvoiceTextRenderer invoiceTextRenderer(IndexingProperties indexing) {
+        return new InvoiceTextRenderer(indexing.maxRawTextChars());
+    }
+
+    @Bean
+    DocumentIndexingService documentIndexingService(
+            ProcessingStepStore steps,
+            DocumentCatalog catalog,
+            InvoiceStore invoices,
+            RawFileReader files,
+            DocumentTextReader textReader,
+            InvoiceTextRenderer renderer,
+            ChunkIndex index,
+            IndexingEventPublisher events,
+            DocumentStatusUpdater documents) {
+        return new DocumentIndexingService(
+                steps, catalog, invoices, files, textReader, renderer, index, events, documents);
+    }
+
+    @Bean
     DocFailedRecoverer docFailedRecoverer(
             KafkaTemplate<String, String> kafka,
             EventCodec codec,
@@ -88,7 +116,8 @@ class WorkerConfig {
                 InvalidEventException.class,
                 ChecksumMismatchException.class,
                 InvoiceExtractionException.class,
-                UnsupportedDocumentException.class);
+                UnsupportedDocumentException.class,
+                IndexSourceMissingException.class);
         return handler;
     }
 
@@ -100,6 +129,11 @@ class WorkerConfig {
     @Bean
     NewTopic docExtractedTopic() {
         return TopicBuilder.name(Topics.DOC_EXTRACTED).partitions(3).replicas(1).build();
+    }
+
+    @Bean
+    NewTopic docChunkedTopic() {
+        return TopicBuilder.name(Topics.DOC_CHUNKED).partitions(3).replicas(1).build();
     }
 
     @Bean

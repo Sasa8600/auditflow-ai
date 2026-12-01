@@ -1,0 +1,15 @@
+[
+  {"id": "vat-0042-it", "question": "Quanto è l'IVA totale della fattura 2026/0042?", "expectedAgent": "DOCUMENT_QA", "answered": true, "expectedFacts": ["178"]},
+  {"id": "total-0042-en", "question": "What is the total amount of invoice 2026/0042?", "expectedAgent": "DOCUMENT_QA", "answered": true, "expectedFacts": ["1028"]},
+  {"id": "supplier-0042-en", "question": "Who issued invoice 2026/0042 and to which customer?", "expectedAgent": "DOCUMENT_QA", "answered": true, "expectedFacts": ["Studio Rossi", "Bianchi Logistica"]},
+  {"id": "rate-manual-it", "question": "Che aliquota IVA è applicata al Manuale IVA 2026 nella fattura 2026/0042?", "expectedAgent": "DOCUMENT_QA", "answered": true, "expectedFacts": ["4"]},
+  {"id": "energy-total-en", "question": "How much did we pay Verdi Energia for electricity in October 2026?", "expectedAgent": "DOCUMENT_QA", "answered": true, "expectedFacts": ["549"]},
+  {"id": "energy-date-it", "question": "In che data è stata emessa la fattura 2026/0107?", "expectedAgent": "DOCUMENT_QA", "answered": true, "expectedFacts": ["2026-10-31"]},
+  {"id": "neri-catalogues-en", "question": "What did Tipografia Neri print for us and at what net amount?", "expectedAgent": "DOCUMENT_QA", "answered": true, "expectedFacts": ["cataloghi", "600"]},
+  {"id": "neri-books-vat-it", "question": "Quanta IVA è stata applicata ai libri tecnici di Tipografia Neri?", "expectedAgent": "DOCUMENT_QA", "answered": true, "expectedFacts": ["4"]},
+  {"id": "route-spend-it", "question": "Quanto abbiamo speso per mese negli ultimi sei mesi?", "expectedAgent": "SPEND_ANALYST", "answered": false, "expectedFacts": []},
+  {"id": "route-top-suppliers-en", "question": "Who are our top suppliers by spend this year?", "expectedAgent": "SPEND_ANALYST", "answered": false, "expectedFacts": []},
+  {"id": "route-validate-en", "question": "Are the totals and VAT of invoice 2026/0013 correct?", "expectedAgent": "INVOICE_VALIDATOR", "answered": false, "expectedFacts": []},
+  {"id": "route-vat-number-it", "question": "La partita IVA 07654321095 è valida?", "expectedAgent": "COMPLIANCE_CHECKER", "answered": false, "expectedFacts": []},
+  {"id": "route-compliance-en", "question": "Do any invoices have compliance problems with VAT rates or tax ids?", "expectedAgent": "COMPLIANCE_CHECKER", "answered": false, "expectedFacts": []}
+]

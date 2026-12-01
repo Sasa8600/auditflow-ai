@@ -1,0 +1,11 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "auditflow.fullname" . }}-api-service
+  labels:
+    {{- include "auditflow.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.apiService.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "auditflow.selector" (dict "ctx" . "component" "api-service") | nindent 6 }}

@@ -1,7 +1,9 @@
 package com.auditflow.api.adapter.in.web;
 
+import com.auditflow.api.application.ConversationNotFoundException;
 import com.auditflow.api.application.DocumentNotFoundException;
 import com.auditflow.api.application.InvalidUploadException;
+import com.auditflow.api.application.InvoiceNotFoundException;
 import com.auditflow.api.application.port.out.EventPublishException;
 import com.auditflow.api.application.port.out.LlmUnavailableException;
 import jakarta.validation.ConstraintViolationException;
@@ -25,6 +27,16 @@ class ApiExceptionHandler {
     @ExceptionHandler(DocumentNotFoundException.class)
     ProblemDetail notFound(DocumentNotFoundException e) {
         return problem(HttpStatus.NOT_FOUND, "document-not-found", e.getMessage());
+    }
+
+    @ExceptionHandler(ConversationNotFoundException.class)
+    ProblemDetail conversationNotFound(ConversationNotFoundException e) {
+        return problem(HttpStatus.NOT_FOUND, "conversation-not-found", e.getMessage());
+    }
+
+    @ExceptionHandler(InvoiceNotFoundException.class)
+    ProblemDetail invoiceNotFound(InvoiceNotFoundException e) {
+        return problem(HttpStatus.NOT_FOUND, "invoice-not-found", e.getMessage());
     }
 
     @ExceptionHandler(InvalidUploadException.class)

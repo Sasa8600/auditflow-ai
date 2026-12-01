@@ -1,0 +1,3 @@
+name        = "auditflow"
+environment = "dev"
+region      = "eu-south-1"
