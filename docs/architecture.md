@@ -124,19 +124,18 @@ flowchart TB
         tools["Tools (@Tool)<br/>findInvoices · monthlySummary<br/>searchDocs · checkVat"]
     end
 
-    subgraph chain["ChatClient advisor chain (order)"]
-        a1["1 PiiRedactionAdvisor"]
-        a2["2 SemanticCacheAdvisor"]
+    subgraph chain["ChatClient advisor chain (order, ADR 0011)"]
+        a1["1 AuditAdvisor"]
+        a2["2 SafeGuardAdvisor"]
         a3["3 MessageChatMemoryAdvisor"]
-        a4["4 RetrievalAugmentationAdvisor<br/>(hybrid search + rerank)"]
-        a5["5 AuditAdvisor"]
-        a6["6 SimpleLoggerAdvisor"]
+        a4["4 RetrievalAugmentationAdvisor<br/>(hybrid search + RRF)"]
+        a5["5 PiiRedactionAdvisor"]
     end
 
     subgraph out["adapter/out"]
         mongoRepo["Mongo repositories"]
         vs["PgVectorStore + FTS"]
-        cache["Redis"]
+        cache["Redis answer cache<br/>(ADR 0012, used by /ask)"]
         kafkaPub["Kafka publisher"]
         llm["ChatModel / EmbeddingModel<br/>(Ollama | provider)"]
     end
@@ -146,11 +145,12 @@ flowchart TB
     mcpSrv --> tools
     router --> validator & compliance & analyst
     validator & compliance & analyst --> tools
-    router --> a1 --> a2 --> a3 --> a4 --> a5 --> a6 --> llm
-    a2 --> cache
+    router --> a1 --> a2 --> a3 --> a4 --> a5 --> llm
+    a1 --> kafkaPub
     a3 --> mongoRepo
     a4 --> vs
-    a5 --> kafkaPub
+    askSvc["QuestionAnsweringService (/ask)"] --> cache
+    askSvc --> a1
     tools --> mongoRepo & vs
 ```
 
@@ -215,7 +215,7 @@ sequenceDiagram
     participant API as ChatController
     participant R as AgentRouter
     participant ADV as Advisor chain
-    participant C as Redis cache
+    participant C as Redis answer cache
     participant V as Hybrid search (pgvector + FTS)
     participant T as Tools
     participant O as Ollama
@@ -225,21 +225,17 @@ sequenceDiagram
     API->>R: route(message)
     R->>O: classify intent (structured output)
     R->>ADV: prompt for chosen agent
-    ADV->>ADV: redact PII
-    ADV->>C: semantic cache lookup
-    alt cache hit (similarity ≥ threshold)
-        C-->>U: cached answer (stream)
-    else miss
-        ADV->>ADV: load chat memory (Mongo)
-        ADV->>V: retrieve top-k chunks → rerank
-        ADV->>O: prompt + context (TOON) + tool schemas
-        loop tool calls
-            O-->>T: call findInvoices / monthlySummary / checkVat
-            T-->>O: results (TOON)
-        end
-        O-->>U: streamed answer + citations
-        ADV->>C: store answer
+    ADV->>ADV: audit start · SafeGuard (refuse injection phrases)
+    ADV->>ADV: load chat memory (Mongo)
+    ADV->>V: retrieve top-k chunks (vector + FTS, RRF)
+    ADV->>ADV: redact PII (hosted provider only)
+    ADV->>O: prompt + context + tool schemas
+    loop tool calls
+        O-->>T: call find_invoices / monthly_spend_summary / check_vat
+        T-->>O: results (TOON)
     end
+    O-->>U: streamed answer + citations
+    Note over C: /ask only: semantic answer cache before RAG (ADR 0012)
     ADV->>K: ai.audit.events (prompt hash, model, tokens, latency, citations)
 ```
 
@@ -291,8 +287,8 @@ Ollama runs **natively** (not in Docker) to use the Apple GPU. Containers reach 
 
 | Concern | Approach |
 |---|---|
-| **Security** | OAuth2 resource server (Keycloak JWT), roles `USER`, `AUDITOR`, `ADMIN`; tenant id in token claim and every query |
-| **PII / GDPR** | Redaction advisor (IBAN, codice fiscale, partita IVA, email, phone) before any LLM call; data export & delete endpoints; retention policy on raw docs |
+| **Security** | Planned for P8: OAuth2 resource server (Keycloak JWT), roles `USER`, `AUDITOR`, `ADMIN`, tenant id from a token claim. Until then the tenant is configuration-based and ports stay on 127.0.0.1 |
+| **PII / GDPR** | Redaction advisor (IBAN, card, personal codice fiscale, email, phone; partita IVA kept) last in the advisor chain, on by default for hosted models (ADR 0011); `SafeGuardAdvisor` for injection phrases; audit trail with prompt hashes only, 30-day TTL; conversation delete endpoint |
 | **Resilience** | Resilience4j around LLM calls: timeout, retry, circuit breaker; fallback to smaller model (`qwen3:4b`) |
 | **Idempotency** | `Idempotency-Key` header on upload; consumers dedupe by `(documentId, step)` |
 | **Observability** | OTel traces across HTTP → Kafka → worker; metrics: `gen_ai.client.token.usage`, latency, cache hit ratio, DLQ depth |

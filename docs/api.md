@@ -13,22 +13,31 @@ Base path `/api/v1`. Auth: Bearer JWT (Keycloak). Errors: `application/problem+j
 | `GET` | `/invoices/spend/monthly?from=&to=` · `/invoices/spend/suppliers?from=&to=&limit=` | Spend aggregations (P4) | USER |
 | `GET` | `/invoices/vat-check/{vatNumber}` | Offline partita IVA check (P4) | USER |
 | `POST` | `/search` | `{query, topK?}` → hybrid hits `[{chunkId, documentId, chunkIndex, fileName, content, score, vectorRank, keywordRank, metadata}]` (P3) | USER |
-| `POST` | `/ask` | `{question}` → `{answer, citations[{index, documentId, chunkIndex, fileName, snippet, score, cited}], provider, model, latencyMs}` (P3, one-shot RAG) | USER |
+| `POST` | `/ask` | `{question}` → `{answer, citations[{index, documentId, chunkIndex, fileName, snippet, score, cited}], provider, model, latencyMs, cacheHit}` (P3, one-shot RAG; P5 semantic cache) | USER |
 | `POST` | `/chat` | `{conversationId?, message}` → SSE `meta`, `token`, `tool`, `final {conversationId, agent, answer, citations, tools}`, `error` (P4) | USER |
 | `GET` | `/conversations/{id}` | History | USER |
 | `DELETE` | `/conversations/{id}` | Delete (GDPR) | USER |
-| `GET` | `/audit?conversationId=&from=` | AI audit trail | AUDITOR |
+| `GET` | `/audit?limit=` | AI audit trail, newest first: `[{id, occurredAt, tenantId, operation, agent, provider, model, promptSha256, promptTokens, completionTokens, latencyMs, outcome, piiRedactions, cacheHit, citedChunkIds}]` (P5) | AUDITOR |
 | `POST` | `/evals/run` | Run golden-set evaluation | ADMIN |
 | `GET` | `/evals/latest` | Latest eval scores | AUDITOR |
 | `POST` | `/gdpr/export` · `/gdpr/delete` | Tenant/user data export or erase | ADMIN |
 
 ## MCP server tools (`/mcp`)
+Streamable HTTP, server `auditflow-mcp`, tenant from `auditflow.mcp.tenant` (P5). All tools are read-only.
+
 | Tool | Description |
 |---|---|
-| `find_invoices` | Filter invoices by date/supplier/number |
-| `monthly_spend_summary` | Aggregated spend per month/category |
-| `search_documents` | Hybrid search with citations |
-| `check_vat` | Validate VAT rate/number for an invoice |
+| `find_invoices` | `from?, to?, supplier?, invoiceNumber?, limit?` → invoices, newest first |
+| `invoice_findings` | `invoice` (document id or number) → compliance findings |
+| `monthly_spend_summary` | `from?, to?` → net/VAT/gross per month |
+| `top_suppliers` | `from?, to?, limit?` → suppliers by gross spend |
+| `check_vat_number` | `vatNumber` → offline partita IVA check |
+| `search_documents` | `query, topK?` → passages from hybrid search |
+
+| Prompt | Arguments |
+|---|---|
+| `supplier_review` | `supplier` |
+| `month_close_check` | `month` (YYYY-MM) |
 
 ## SSE event format (`/chat`)
 ```

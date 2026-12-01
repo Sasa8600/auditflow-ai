@@ -6,7 +6,7 @@
 | **P2** Extraction ✅ | FatturaPA XML parser, PDF/vision structured output, validation ([walkthrough](p2-code-walkthrough.md), [ADR 0008](adr/0008-deterministic-parsing-first-llm-extraction-fallback.md)) | `v0.2.0` |
 | **P3** Hybrid RAG ✅ | Chunking, embeddings, pgvector + FTS, rank fusion, citations ([walkthrough](p3-code-walkthrough.md)) | `v0.3.0` |
 | **P4** Agents + tools ✅ | Router, 3 agents, `@Tool`s, chat memory, SSE streaming ([walkthrough](p4-code-walkthrough.md)) | `v0.4.0` |
-| **P5** MCP, guardrails, cache | MCP server, PII/audit/semantic-cache advisors, TOON | `v0.5.0` |
+| **P5** MCP, guardrails, cache ✅ | MCP server, PII redaction + SafeGuard + audit advisors, Redis semantic answer cache, TOON tool results ([walkthrough](p5-code-walkthrough.md), [ADR 0011](adr/0011-guardrail-and-audit-advisors-and-mcp-server.md), [ADR 0012](adr/0012-semantic-answer-cache-behind-a-port.md)) | `v0.5.0` |
 | **P6** Evals + observability | Golden set, evaluators in CI, OTel, Grafana dashboards | `v0.6.0` |
 | **P7** Angular UI | Upload, chat with citations, agent trace, eval view (EN/IT) | `v0.7.0` |
 | **P8** Deploy | Helm + kind, Terraform (AKS/EKS), release pipeline | `v1.0.0` |

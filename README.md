@@ -24,7 +24,9 @@ See [docs/architecture.md](docs/architecture.md).
 ![Containers](docs/diagrams/containers.svg)
 
 ## Status
-**P4 (agents + tools) is in place:** `POST /api/v1/chat` streams answers over SSE from one of four routed agents (document Q&A with RAG, invoice validator, compliance checker, spend analyst). Agents call typed, read-only `@Tool`s (`find_invoices`, `invoice_findings`, `monthly_spend_summary`, `top_suppliers`, `check_vat`, `search_documents`), remember the conversation in MongoDB (Spring AI chat memory), and the same queries are available as `GET /api/v1/invoices/...` ([ADR 0010](docs/adr/0010-routed-agents-with-typed-read-only-tools.md)).
+**P5 (MCP, guardrails, cache, TOON) is in place:** every `ChatClient` gets an audit advisor, Spring AI's `SafeGuardAdvisor` (prompt-injection phrases) and a PII redaction advisor (e-mail, IBAN, card, codice fiscale, phone; on by default for hosted models). Every model call becomes an `ai.audit.events` record (tokens, latency, model, outcome, no prompt text) stored in MongoDB and served at `GET /api/v1/audit`. `/ask` answers are cached semantically in Redis Stack, per tenant and data version. Read-only invoice tools and prompts are exposed as an **MCP server** on `/mcp`. Agent tool results are sent to the model as **TOON** (41% fewer tokens than JSON on 20 invoices) ([ADR 0011](docs/adr/0011-guardrail-and-audit-advisors-and-mcp-server.md), [ADR 0012](docs/adr/0012-semantic-answer-cache-behind-a-port.md)).
+
+**P4 (agents + tools):** `POST /api/v1/chat` streams answers over SSE from one of four routed agents (document Q&A with RAG, invoice validator, compliance checker, spend analyst). Agents call typed, read-only `@Tool`s (`find_invoices`, `invoice_findings`, `monthly_spend_summary`, `top_suppliers`, `check_vat`, `search_documents`), remember the conversation in MongoDB (Spring AI chat memory), and the same queries are available as `GET /api/v1/invoices/...` ([ADR 0010](docs/adr/0010-routed-agents-with-typed-read-only-tools.md)).
 
 **P3 (hybrid RAG):** every extracted invoice is rendered as text (plus the PDF text layer), chunked, embedded and stored in pgvector by its own consumer group; `POST /api/v1/search` fuses vector and full-text results with Reciprocal Rank Fusion, and `POST /api/v1/ask` answers only from the retrieved chunks with numbered citations, via Spring AI's `RetrievalAugmentationAdvisor` ([ADR 0009](docs/adr/0009-hybrid-search-in-one-pgvector-table-with-rrf.md)).
 
@@ -49,7 +51,7 @@ ollama pull qwen3:8b && ollama pull nomic-embed-text
 ollama pull qwen2.5vl:7b                   # vision model for photos / scanned PDFs (P2)
 lsof -nP -iTCP:11434 -sTCP:LISTEN          # must show 127.0.0.1:11434 only
 
-# 2. Infrastructure (Kafka, MongoDB, Postgres+pgvector, Redis; ports bound to 127.0.0.1)
+# 2. Infrastructure (Kafka, MongoDB, Postgres+pgvector, Redis Stack; ports bound to 127.0.0.1)
 cp .env.example .env
 docker compose -f deploy/docker-compose.yml --env-file .env up -d --wait
 docker compose -f deploy/docker-compose.yml --profile tools up -d kafka-ui   # optional, http://localhost:8090
@@ -94,6 +96,11 @@ curl -N localhost:8080/api/v1/chat -H 'Content-Type: application/json' \
   -d '{"conversationId":"<id from meta>","message":"E il fornitore principale?"}'
 curl localhost:8080/api/v1/invoices/spend/monthly
 
+# Guardrails, audit and cache (P5)
+curl -s localhost:8080/api/v1/ask -H 'Content-Type: application/json' -d '{"question":"Quanto è l IVA della fattura 2026/0042?"}'   # again → "cacheHit": true
+curl -s 'localhost:8080/api/v1/audit?limit=5'
+# MCP: point MCP Inspector or Claude Desktop (via mcp-remote) at http://localhost:8080/mcp
+
 # Ask the configured model (shows provider + model)
 curl 'localhost:8080/api/v1/assistant/hello?message=Ciao,%20chi%20sei?'
 ```
@@ -128,6 +135,7 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker s
 | [P2 code walkthrough](docs/p2-code-walkthrough.md) | Extraction flow, Spring AI structured output + vision, validation, interview Q&A |
 | [P3 code walkthrough](docs/p3-code-walkthrough.md) | Indexing, hybrid search + RRF, modular RAG with citations, interview Q&A |
 | [P4 code walkthrough](docs/p4-code-walkthrough.md) | Router, agents, `@Tool`s, chat memory, SSE, interview Q&A |
+| [P5 code walkthrough](docs/p5-code-walkthrough.md) | Guardrail/audit advisors, semantic cache, MCP server, TOON, interview Q&A |
 
 ## Results
 <!-- fill as milestones land -->
@@ -135,7 +143,7 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker s
 |---|---|---|
 | Groundedness (golden set) | – | – |
 | Chat p95 latency | – | – |
-| Tokens saved, TOON vs JSON | – | – |
+| Tokens saved, TOON vs JSON (20 invoices, o200k_base) | 41% (1,922 → 1,133) | same encoding |
 | Cache hit ratio | – | – |
 
 ## License

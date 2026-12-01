@@ -1,6 +1,6 @@
 # 0007. Semantic cache as a custom ChatClient advisor
 
-- **Status:** Accepted
+- **Status:** Superseded by [0012](0012-semantic-answer-cache-behind-a-port.md)
 - **Date:** 2026-12-01
 
 ## Context

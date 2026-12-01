@@ -65,13 +65,15 @@ erDiagram
         date updatedAt
     }
     CHAT_MESSAGE {
-        string conversationId "collection chat_memory (ordered messages array)"
-        object message "content, type USER|ASSISTANT|SYSTEM|TOOL, metadata"
-        date timestamp
+        string _id "conversation id, collection chat_memory"
+        array messages "ordered [{type USER|ASSISTANT|SYSTEM, content}]"
+        date updatedAt
     }
     AI_AUDIT_EVENT {
-        string _id
+        string _id "event id, collection ai_audit_events"
         string tenantId
+        string correlationId
+        string operation "ask|chat|router|assistant|chat-client"
         string conversationId
         string agent
         string model
@@ -80,13 +82,15 @@ erDiagram
         int promptTokens
         int completionTokens
         long latencyMs
+        string outcome "OK|BLOCKED|ERROR"
+        int piiRedactions
         boolean cacheHit
         array citedChunkIds
-        date timestamp
+        date occurredAt "TTL 30 d"
     }
 ```
 
-Amounts are stored as `Decimal128`. Indexes: `documents {tenantId, sha256}` unique · `documents {tenantId, idempotencyKey}` unique (partial, only when present) · `invoices {tenantId, issueDate}` · `invoices {tenantId, supplier.vatNumber}` · `compliance_findings {documentId}` · `ai_audit_events` TTL none (append-only, capped by retention job) · `processing_steps._id` = idempotency key.
+Amounts are stored as `Decimal128`. Indexes: `documents {tenantId, sha256}` unique · `documents {tenantId, idempotencyKey}` unique (partial, only when present) · `invoices {tenantId, issueDate}` · `invoices {tenantId, supplier.vatNumber}` · `compliance_findings {documentId}` · `ai_audit_events {occurredAt}` TTL 30 d + `{tenantId, occurredAt}` · `processing_steps._id` = idempotency key.
 
 Migrations: **Mongock**. Validation: MongoDB JSON Schema on `invoices`.
 
@@ -113,7 +117,10 @@ Spring AI's `PgVectorStore` writes only `id, content, metadata, embedding`; Post
 Hybrid search = top-k×4 vector + top-k×4 full-text → **Reciprocal Rank Fusion** (k = 60) → top-k. Migrations: **Flyway** (both services run them; the history table lock makes that safe). Changing embedding model ⇒ new column/table + re-index job.
 
 ## Redis
+Redis Stack (RediSearch), used by the semantic answer cache (ADR 0012).
+
 | Key | Value | TTL |
 |---|---|---|
-| `cache:{tenant}:{agent}:{dataVersion}` (vector index) | answer, citations, model | 24 h |
-| `dataversion:{tenant}` | counter, bumped on new index | – |
+| `auditflow:answer-cache:{id}` (index `auditflow-answer-cache`) | question text, embedding, `scope` TAG = `sha256(tenant\|dataVersion)` | 24 h |
+| `auditflow:answer:{id}` | `GroundedAnswer` JSON (answer, citations, model) | 24 h |
+| `auditflow:data-version:{tenant}` | counter, `INCR` on every `doc.chunked` | – |

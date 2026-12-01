@@ -36,10 +36,10 @@
 { "documentId": "…", "step": "EXTRACT", "attempts": 3, "errorType": "ExtractionUnavailableException", "message": "…",
   "sourceTopic": "doc.ingested", "sourcePartition": 0, "sourceOffset": 42 }
 
-// ai.audit.events
-{ "conversationId": "…", "agent": "SpendAnalyst", "model": "qwen3:8b", "provider": "ollama",
+// ai.audit.events (key = tenantId; consumer api-service-audit → Mongo ai_audit_events)
+{ "operation": "chat", "conversationId": "…", "agent": "SPEND_ANALYST", "provider": "ollama", "model": "qwen3:8b",
   "promptSha256": "…", "promptTokens": 812, "completionTokens": 145, "latencyMs": 4210,
-  "cacheHit": false, "citedChunkIds": ["…"] }
+  "outcome": "OK", "piiRedactions": 0, "cacheHit": false, "citedChunkIds": ["…"] }
 ```
 
 ## Rules
