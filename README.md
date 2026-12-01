@@ -14,7 +14,7 @@ Upload Italian e-invoices (FatturaPA), PDFs or photos of bills and compliance do
 - **Local-first, provider-portable:** Ollama by default; switch to a hosted LLM with one Spring profile ([ADR 0001](docs/adr/0001-local-first-llm-with-provider-switch.md)).
 - **Event-driven ingestion:** Kafka pipeline with idempotent consumers, retries and DLQ ([ADR 0003](docs/adr/0003-kafka-for-async-ingestion.md)).
 - **Hybrid RAG:** pgvector + PostgreSQL full-text, rank fusion, citations.
-- **Multi-agent + tools + MCP:** validator, compliance checker, spend analyst (safe Text-to-Mongo); tools exposed as an MCP server.
+- **Multi-agent + tools + MCP:** validator, compliance checker, spend analyst with typed read-only tools; tools exposed as an MCP server.
 - **Custom advisors:** PII redaction, semantic cache (Redis), audit trail.
 - **Measured, not guessed:** automated RAG evals, token/latency/cost dashboards, JSON vs TOON benchmark.
 
@@ -24,7 +24,9 @@ See [docs/architecture.md](docs/architecture.md).
 ![Containers](docs/diagrams/containers.svg)
 
 ## Status
-**P3 (hybrid RAG) is in place:** every extracted invoice is rendered as text (plus the PDF text layer), chunked, embedded and stored in pgvector by its own consumer group; `POST /api/v1/search` fuses vector and full-text results with Reciprocal Rank Fusion, and `POST /api/v1/ask` answers only from the retrieved chunks with numbered citations, via Spring AI's `RetrievalAugmentationAdvisor` ([ADR 0009](docs/adr/0009-hybrid-search-in-one-pgvector-table-with-rrf.md)).
+**P4 (agents + tools) is in place:** `POST /api/v1/chat` streams answers over SSE from one of four routed agents (document Q&A with RAG, invoice validator, compliance checker, spend analyst). Agents call typed, read-only `@Tool`s (`find_invoices`, `invoice_findings`, `monthly_spend_summary`, `top_suppliers`, `check_vat`, `search_documents`), remember the conversation in MongoDB (Spring AI chat memory), and the same queries are available as `GET /api/v1/invoices/...` ([ADR 0010](docs/adr/0010-routed-agents-with-typed-read-only-tools.md)).
+
+**P3 (hybrid RAG):** every extracted invoice is rendered as text (plus the PDF text layer), chunked, embedded and stored in pgvector by its own consumer group; `POST /api/v1/search` fuses vector and full-text results with Reciprocal Rank Fusion, and `POST /api/v1/ask` answers only from the retrieved chunks with numbered citations, via Spring AI's `RetrievalAugmentationAdvisor` ([ADR 0009](docs/adr/0009-hybrid-search-in-one-pgvector-table-with-rrf.md)).
 
 **P2 (extraction):** the worker turns FatturaPA XML (deterministic parser), digital PDFs (text + LLM structured output) and photos/scanned PDFs (vision LLM) into invoices, validates them (totals, Italian VAT rates, partita IVA / codice fiscale check digits), stores `invoices` + `compliance_findings` in MongoDB and publishes `doc.extracted` ([ADR 0008](docs/adr/0008-deterministic-parsing-first-llm-extraction-fallback.md)).
 
@@ -34,7 +36,7 @@ See [docs/architecture.md](docs/architecture.md).
 | Module | Port | What it does |
 |---|---|---|
 | `common` | – | Kafka event envelope + versioned payloads (`DocIngestedV1`, `DocExtractedV1`, `DocChunkedV1`, `DocFailedV1`), Flyway migrations for Postgres |
-| `api-service` | 8080 | REST API, uploads, hybrid search, RAG answers with citations, Spring AI `ChatClient`, OpenAPI |
+| `api-service` | 8080 | REST API, uploads, hybrid search, RAG answers with citations, routed agents with tools + chat memory (SSE), invoice queries, OpenAPI |
 | `ingest-worker` | 8081 | Kafka consumers: checksum, invoice extraction (FatturaPA / PDF / vision), validation, chunking + embedding into pgvector, retry + DLQ |
 | `deploy/` | – | Docker Compose (Kafka KRaft, MongoDB, PostgreSQL + pgvector, Redis), Dockerfile |
 
@@ -86,6 +88,12 @@ curl -s localhost:8080/api/v1/search -H 'Content-Type: application/json' -d '{"q
 curl -s localhost:8080/api/v1/ask -H 'Content-Type: application/json' -d '{"question":"Quanto è l IVA della fattura 2026/0042?"}'
 docker exec -it auditflow-postgres psql -U auditflow -c 'SELECT document_id, chunk_index, left(content, 60) FROM document_chunk'
 
+# Chat with the agents (P4): SSE stream with meta / tool / token / final events
+curl -N localhost:8080/api/v1/chat -H 'Content-Type: application/json' -d '{"message":"Quanto abbiamo speso per mese?"}'
+curl -N localhost:8080/api/v1/chat -H 'Content-Type: application/json' \
+  -d '{"conversationId":"<id from meta>","message":"E il fornitore principale?"}'
+curl localhost:8080/api/v1/invoices/spend/monthly
+
 # Ask the configured model (shows provider + model)
 curl 'localhost:8080/api/v1/assistant/hello?message=Ciao,%20chi%20sei?'
 ```
@@ -119,6 +127,7 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker s
 | [P1 code walkthrough](docs/p1-code-walkthrough.md) | Request flow, patterns, tests, interview Q&A |
 | [P2 code walkthrough](docs/p2-code-walkthrough.md) | Extraction flow, Spring AI structured output + vision, validation, interview Q&A |
 | [P3 code walkthrough](docs/p3-code-walkthrough.md) | Indexing, hybrid search + RRF, modular RAG with citations, interview Q&A |
+| [P4 code walkthrough](docs/p4-code-walkthrough.md) | Router, agents, `@Tool`s, chat memory, SSE, interview Q&A |
 
 ## Results
 <!-- fill as milestones land -->
