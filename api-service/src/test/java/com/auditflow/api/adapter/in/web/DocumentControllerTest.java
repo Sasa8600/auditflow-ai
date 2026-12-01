@@ -18,6 +18,7 @@ import com.auditflow.api.application.port.in.UploadResult;
 import com.auditflow.api.application.port.out.EventPublishException;
 import com.auditflow.api.application.port.out.LlmReply;
 import com.auditflow.api.application.port.out.LlmUnavailableException;
+import com.auditflow.api.config.SecurityConfig;
 import com.auditflow.api.config.UploadProperties;
 import com.auditflow.api.domain.Document;
 import com.auditflow.api.domain.DocumentStatus;
@@ -26,11 +27,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+@Import(SecurityConfig.class)
 @WebMvcTest(controllers = {DocumentController.class, AssistantController.class})
 @EnableConfigurationProperties(UploadProperties.class)
 @TestPropertySource(
@@ -80,6 +83,12 @@ class DocumentControllerTest {
                 .andExpect(status().isAccepted())
                 .andExpect(header().exists(CorrelationIdFilter.HEADER))
                 .andExpect(jsonPath("$.duplicate").value(true));
+    }
+
+    @Test
+    void tooLongTenantHeaderIsBadRequest() throws Exception {
+        mvc.perform(multipart("/api/v1/documents").file(file).header("X-Tenant-Id", "t".repeat(65)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

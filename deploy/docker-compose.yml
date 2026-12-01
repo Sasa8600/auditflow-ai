@@ -123,6 +123,21 @@ services:
       - "host.docker.internal:host-gateway"
     mem_limit: 128m
 
+  keycloak:
+    # Identity provider for auditflow.security.enabled=true (dev mode, demo users giulia/marco).
+    image: quay.io/keycloak/keycloak:26.4
+    container_name: auditflow-keycloak
+    profiles: ["auth"]
+    command: ["start-dev", "--import-realm"]
+    ports:
+      - "127.0.0.1:8180:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes:
+      - ./keycloak/auditflow-realm.json:/opt/keycloak/data/import/auditflow-realm.json:ro
+    mem_limit: 768m
+
   kafka-ui:
     image: ghcr.io/kafbat/kafka-ui:latest
     container_name: auditflow-kafka-ui

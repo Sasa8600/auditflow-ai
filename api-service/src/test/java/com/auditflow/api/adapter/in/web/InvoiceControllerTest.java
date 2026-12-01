@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.auditflow.api.application.InvoiceNotFoundException;
 import com.auditflow.api.application.port.in.QueryInvoicesUseCase;
+import com.auditflow.api.config.SecurityConfig;
 import com.auditflow.api.config.UploadProperties;
 import com.auditflow.api.domain.invoice.Finding;
 import com.auditflow.api.domain.invoice.InvoiceFilter;
@@ -20,10 +21,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+@Import(SecurityConfig.class)
 @WebMvcTest(controllers = InvoiceController.class)
 @EnableConfigurationProperties(UploadProperties.class)
 @TestPropertySource(

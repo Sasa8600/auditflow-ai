@@ -1,8 +1,8 @@
 package com.auditflow.api.adapter.in.web;
 
+import com.auditflow.api.adapter.in.web.tenant.CurrentTenant;
 import com.auditflow.api.application.QuestionAnsweringService;
 import com.auditflow.api.application.port.in.AskQuestionUseCase;
-import com.auditflow.api.config.UploadProperties;
 import com.auditflow.api.domain.search.Citation;
 import com.auditflow.api.domain.search.GroundedAnswer;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,17 +23,15 @@ import org.springframework.web.bind.annotation.RestController;
 class AskController {
 
     private final AskQuestionUseCase ask;
-    private final UploadProperties upload;
 
-    AskController(AskQuestionUseCase ask, UploadProperties upload) {
+    AskController(AskQuestionUseCase ask) {
         this.ask = ask;
-        this.upload = upload;
     }
 
     @Operation(summary = "Answer a question from your documents only, with [n] citations")
     @PostMapping
-    Response ask(@Valid @RequestBody Request request) {
-        return Response.from(ask.ask(upload.defaultTenant(), request.question()));
+    Response ask(@CurrentTenant String tenantId, @Valid @RequestBody Request request) {
+        return Response.from(ask.ask(tenantId, request.question()));
     }
 
     record Request(

@@ -1,7 +1,7 @@
 package com.auditflow.api.adapter.in.web;
 
+import com.auditflow.api.adapter.in.web.tenant.CurrentTenant;
 import com.auditflow.api.application.port.in.EvaluateUseCase;
-import com.auditflow.api.config.UploadProperties;
 import com.auditflow.api.domain.eval.EvalRun;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -19,22 +19,20 @@ import org.springframework.web.bind.annotation.RestController;
 class EvalController {
 
     private final EvaluateUseCase evals;
-    private final UploadProperties upload;
 
-    EvalController(EvaluateUseCase evals, UploadProperties upload) {
+    EvalController(EvaluateUseCase evals) {
         this.evals = evals;
-        this.upload = upload;
     }
 
     @Operation(summary = "Run the golden set now (synchronous; minutes on a local model)")
     @PostMapping("/run")
-    EvalRun run(@RequestParam(defaultValue = "true") boolean judge) {
-        return evals.run(upload.defaultTenant(), judge);
+    EvalRun run(@CurrentTenant String tenantId, @RequestParam(defaultValue = "true") boolean judge) {
+        return evals.run(tenantId, judge);
     }
 
     @Operation(summary = "Latest evaluation run")
     @GetMapping("/latest")
-    ResponseEntity<EvalRun> latest() {
-        return ResponseEntity.of(evals.latest(upload.defaultTenant()));
+    ResponseEntity<EvalRun> latest(@CurrentTenant String tenantId) {
+        return ResponseEntity.of(evals.latest(tenantId));
     }
 }
