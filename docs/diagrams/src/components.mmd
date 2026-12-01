@@ -1,0 +1,43 @@
+flowchart TB
+    subgraph in["adapter/in"]
+        docCtl["DocumentController<br/>POST /documents"]
+        chatCtl["ChatController<br/>POST /chat (SSE)"]
+        mcpSrv["MCP Server<br/>(@McpTool)"]
+    end
+
+    subgraph appl["application"]
+        router["AgentRouter<br/>(routing pattern)"]
+        validator["InvoiceValidatorAgent"]
+        compliance["ComplianceCheckerAgent"]
+        analyst["SpendAnalystAgent<br/>(Text-to-Mongo, read-only)"]
+        tools["Tools (@Tool)<br/>findInvoices · monthlySummary<br/>searchDocs · checkVat"]
+    end
+
+    subgraph chain["ChatClient advisor chain (order)"]
+        a1["1 PiiRedactionAdvisor"]
+        a2["2 SemanticCacheAdvisor"]
+        a3["3 MessageChatMemoryAdvisor"]
+        a4["4 RetrievalAugmentationAdvisor<br/>(hybrid search + rerank)"]
+        a5["5 AuditAdvisor"]
+        a6["6 SimpleLoggerAdvisor"]
+    end
+
+    subgraph out["adapter/out"]
+        mongoRepo["Mongo repositories"]
+        vs["PgVectorStore + FTS"]
+        cache["Redis"]
+        kafkaPub["Kafka publisher"]
+        llm["ChatModel / EmbeddingModel<br/>(Ollama | provider)"]
+    end
+
+    docCtl --> mongoRepo & kafkaPub
+    chatCtl --> router
+    mcpSrv --> tools
+    router --> validator & compliance & analyst
+    validator & compliance & analyst --> tools
+    router --> a1 --> a2 --> a3 --> a4 --> a5 --> a6 --> llm
+    a2 --> cache
+    a3 --> mongoRepo
+    a4 --> vs
+    a5 --> kafkaPub
+    tools --> mongoRepo & vs

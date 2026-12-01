@@ -1,0 +1,6 @@
+flowchart LR
+    yml["application.yml<br/>spring.ai.model.chat=ollama"] --> bean{"ChatModel bean"}
+    prof["application-provider.yml<br/>spring.ai.model.chat=openai"] --> bean
+    bean -->|default| ol["OllamaChatModel"]
+    bean -->|profile 'provider'| oa["OpenAiChatModel"]
+    code["Application code<br/>(ChatClient only)"] --> bean

@@ -1,0 +1,78 @@
+erDiagram
+    DOCUMENT ||--o| INVOICE : "extracted into"
+    DOCUMENT ||--o{ COMPLIANCE_FINDING : "has"
+    CONVERSATION ||--o{ CHAT_MESSAGE : "contains"
+    DOCUMENT ||--o{ PROCESSING_STEP : "tracked by"
+    AI_AUDIT_EVENT }o--|| CONVERSATION : "belongs to"
+
+    DOCUMENT {
+        string _id "UUID"
+        string tenantId
+        string fileName
+        string contentType "xml|pdf|image"
+        string sha256 "dedupe"
+        string storagePath
+        string status "RECEIVED|EXTRACTED|INDEXED|FAILED"
+        string docType "INVOICE|CONTRACT|POLICY"
+        date createdAt
+        string idempotencyKey
+    }
+    INVOICE {
+        string _id
+        string documentId
+        string tenantId
+        string invoiceNumber
+        date issueDate
+        object supplier "name, vatNumber(P.IVA), taxCode(CF), country"
+        object customer
+        array lines "description, qty, unitPrice, vatRate"
+        decimal totalNet
+        decimal totalVat
+        decimal totalGross
+        string currency
+        string category
+        string source "FATTURAPA_XML|LLM_PDF|LLM_VISION"
+        double extractionConfidence
+    }
+    COMPLIANCE_FINDING {
+        string _id
+        string documentId
+        string ruleId "e.g. VAT_RATE_MISMATCH"
+        string severity "INFO|WARN|HIGH"
+        string explanation
+        array citations
+    }
+    PROCESSING_STEP {
+        string _id "documentId:step"
+        string step "EXTRACT|CHUNK|EMBED"
+        string status
+        int attempts
+        date updatedAt
+    }
+    CONVERSATION {
+        string _id
+        string tenantId
+        string userId
+        date createdAt
+    }
+    CHAT_MESSAGE {
+        string conversationId
+        string role
+        string content "PII-redacted"
+        date timestamp
+    }
+    AI_AUDIT_EVENT {
+        string _id
+        string tenantId
+        string conversationId
+        string agent
+        string model
+        string provider "ollama|openai"
+        string promptSha256
+        int promptTokens
+        int completionTokens
+        long latencyMs
+        boolean cacheHit
+        array citedChunkIds
+        date timestamp
+    }

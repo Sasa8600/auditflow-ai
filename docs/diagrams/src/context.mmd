@@ -1,0 +1,19 @@
+flowchart LR
+    user(["👤 Finance / Compliance user"])
+    admin(["👤 Admin / Auditor"])
+    mcpc(["🤖 External MCP client<br/>(e.g. IDE / desktop assistant)"])
+
+    subgraph af["AuditFlow AI"]
+        sys["Invoice & Compliance Copilot"]
+    end
+
+    ollama[("Ollama<br/>local LLM + embeddings")]
+    prov[("Hosted LLM provider<br/>(optional, via profile)")]
+    idp[("Keycloak<br/>OAuth2 / OIDC")]
+
+    user -- "upload docs, ask questions" --> sys
+    admin -- "review audit trail, evals" --> sys
+    mcpc -- "MCP tools" --> sys
+    sys -- "chat, embeddings, vision" --> ollama
+    sys -. "only with 'provider' profile" .-> prov
+    sys -- "authenticate users" --> idp

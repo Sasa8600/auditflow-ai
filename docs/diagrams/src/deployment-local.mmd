@@ -1,0 +1,17 @@
+flowchart TB
+    subgraph mac["Mac mini 16 GB (macOS)"]
+        oll["Ollama (native, Metal GPU)<br/>127.0.0.1:11434 ~6 GB"]
+        subgraph dc["Docker Compose (OrbStack)"]
+            k["kafka 512 MB"]
+            mg["mongodb 512 MB"]
+            pgc["postgres+pgvector 512 MB"]
+            rd["redis 128 MB"]
+            apic["api-service 768 MB"]
+            wk["ingest-worker 768 MB"]
+            obs["otel + prometheus + grafana (on demand)"]
+            kcl["keycloak (on demand)"]
+        end
+    end
+    mb["MacBook<br/>SSH / Tailscale"] -->|ssh, :4200, :8080 via tunnel| mac
+    apic --> oll
+    wk --> oll

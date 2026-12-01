@@ -1,0 +1,48 @@
+# Kafka events
+
+| Topic | Producer | Consumer | Key | Partitions (local) | Retention |
+|---|---|---|---|---|---|
+| `doc.ingested` | api-service | ingest-worker (extract) | documentId | 3 | 7 d |
+| `doc.extracted` | ingest-worker | ingest-worker (chunk/embed), api-service (notify) | documentId | 3 | 7 d |
+| `doc.chunked` | ingest-worker | api-service (notify, cache invalidation) | documentId | 3 | 7 d |
+| `doc.failed` | ingest-worker (DLQ) | ops / UI | documentId | 1 | 30 d |
+| `ai.audit.events` | api-service | audit-sink → Mongo | tenantId | 3 | 30 d |
+
+## Envelope (all events)
+```json
+{
+  "eventId": "uuid",
+  "eventType": "doc.ingested",
+  "version": 1,
+  "occurredAt": "2026-12-01T08:00:00Z",
+  "tenantId": "t-001",
+  "correlationId": "uuid",
+  "payload": { }
+}
+```
+
+## Payloads (v1)
+```json
+// doc.ingested
+{ "documentId": "…", "contentType": "application/pdf", "sha256": "…", "storagePath": "…" }
+
+// doc.extracted
+{ "documentId": "…", "invoiceId": "…", "source": "LLM_PDF", "confidence": 0.91, "findings": 2 }
+
+// doc.chunked
+{ "documentId": "…", "chunks": 14, "embeddingModel": "nomic-embed-text", "dimensions": 768 }
+
+// doc.failed
+{ "documentId": "…", "step": "EXTRACT", "attempts": 3, "errorType": "LlmTimeout", "message": "…" }
+
+// ai.audit.events
+{ "conversationId": "…", "agent": "SpendAnalyst", "model": "qwen3:8b", "provider": "ollama",
+  "promptSha256": "…", "promptTokens": 812, "completionTokens": 145, "latencyMs": 4210,
+  "cacheHit": false, "citedChunkIds": ["…"] }
+```
+
+## Rules
+- Java `record` per payload in `common`; JSON via Jackson; schema changes are additive, breaking change ⇒ `version: 2` + new consumer path.
+- Consumers idempotent on `(documentId, step)`.
+- Error handling: `DefaultErrorHandler` exponential backoff (1 s, 4 s, 16 s) → `DeadLetterPublishingRecoverer` → `doc.failed`.
+- Tracing: W3C `traceparent` propagated in Kafka headers (OpenTelemetry).

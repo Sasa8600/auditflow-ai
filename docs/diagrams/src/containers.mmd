@@ -1,0 +1,32 @@
+flowchart LR
+    ui["<b>ui</b><br/>Angular (Signals)<br/>upload · chat · citations"]
+    kc["<b>Keycloak</b><br/>OIDC"]
+
+    subgraph app["Spring Boot 4 services"]
+        direction TB
+        api["<b>api-service</b><br/>REST + SSE · ChatClient<br/>Agents · Advisors · MCP server"]
+        worker["<b>ingest-worker</b><br/>extraction · chunking<br/>embedding"]
+    end
+
+    kafka{{"<b>Kafka</b> (KRaft)<br/>doc.ingested · doc.extracted<br/>doc.chunked · doc.failed<br/>ai.audit.events"}}
+
+    subgraph data["Data stores"]
+        direction TB
+        mongo[("<b>MongoDB</b><br/>documents · invoices<br/>chat memory · audit log")]
+        pg[("<b>PostgreSQL + pgvector</b><br/>chunks · embeddings · FTS")]
+        redis[("<b>Redis</b><br/>semantic cache")]
+    end
+
+    ollama[("<b>Ollama</b><br/>127.0.0.1:11434")]
+    otel["<b>OTel</b> → Prometheus → Grafana"]
+
+    ui -- "HTTPS / SSE" --> api
+    ui -- "login" --> kc
+    api -- "publish" --> kafka
+    kafka -- "consume" --> worker
+    worker -- "publish next step / DLQ" --> kafka
+    api --> mongo & pg & redis
+    worker --> mongo & pg
+    api -- "chat, tools" --> ollama
+    worker -- "extract, embed" --> ollama
+    app -. "traces, metrics" .-> otel

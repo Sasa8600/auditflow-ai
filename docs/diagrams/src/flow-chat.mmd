@@ -1,0 +1,32 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant API as ChatController
+    participant R as AgentRouter
+    participant ADV as Advisor chain
+    participant C as Redis cache
+    participant V as Hybrid search (pgvector + FTS)
+    participant T as Tools
+    participant O as Ollama
+    participant K as Kafka
+
+    U->>API: POST /chat {conversationId, message} (SSE)
+    API->>R: route(message)
+    R->>O: classify intent (structured output)
+    R->>ADV: prompt for chosen agent
+    ADV->>ADV: redact PII
+    ADV->>C: semantic cache lookup
+    alt cache hit (similarity ≥ threshold)
+        C-->>U: cached answer (stream)
+    else miss
+        ADV->>ADV: load chat memory (Mongo)
+        ADV->>V: retrieve top-k chunks → rerank
+        ADV->>O: prompt + context (TOON) + tool schemas
+        loop tool calls
+            O-->>T: call findInvoices / monthlySummary / checkVat
+            T-->>O: results (TOON)
+        end
+        O-->>U: streamed answer + citations
+        ADV->>C: store answer
+    end
+    ADV->>K: ai.audit.events (prompt hash, model, tokens, latency, citations)

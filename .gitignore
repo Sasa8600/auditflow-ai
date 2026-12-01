@@ -1,0 +1,16 @@
+# Build
+target/
+!.mvn/wrapper/maven-wrapper.jar
+*.class
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Secrets / local data
+.env
+deploy/data/
+uploads/

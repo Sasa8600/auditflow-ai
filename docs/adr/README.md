@@ -1,0 +1,15 @@
+# Architecture Decision Records
+
+Format: [MADR](https://adr.github.io/madr/)-style. One decision per file, never edited after `Accepted` (supersede instead).
+
+| # | Title | Status |
+|---|---|---|
+| [0001](0001-local-first-llm-with-provider-switch.md) | Local-first LLM with configuration-only provider switch | Accepted |
+| [0002](0002-polyglot-persistence-mongodb-and-pgvector.md) | Polyglot persistence: MongoDB + PostgreSQL/pgvector | Accepted |
+| [0003](0003-kafka-for-async-ingestion.md) | Kafka for asynchronous document ingestion | Accepted |
+| [0004](0004-hexagonal-multi-module-structure.md) | Hexagonal architecture in a Maven multi-module repo | Accepted |
+| [0005](0005-spring-ai-as-llm-framework.md) | Spring AI 2.0 as the LLM framework | Accepted |
+| [0006](0006-toon-for-llm-input-context.md) | TOON for LLM input context, JSON for outputs | Accepted |
+| [0007](0007-semantic-cache-as-custom-advisor.md) | Semantic cache as a custom ChatClient advisor | Accepted |
+
+New ADR: copy `template.md`, next number, open a PR.

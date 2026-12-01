@@ -1,0 +1,13 @@
+# Roadmap
+
+| Phase | Scope | Release |
+|---|---|---|
+| **P1** Skeleton + ingestion | Multi-module build, quality gates, CI, Docker Compose, upload → Mongo → Kafka → worker, DLQ, provider switch hello-world | `v0.1.0` |
+| **P2** Extraction | FatturaPA XML parser, PDF/vision structured output, validation | `v0.2.0` |
+| **P3** Hybrid RAG | Chunking, embeddings, pgvector + FTS, rank fusion, citations | `v0.3.0` |
+| **P4** Agents + tools | Router, 3 agents, `@Tool`s, chat memory, SSE streaming | `v0.4.0` |
+| **P5** MCP, guardrails, cache | MCP server, PII/audit/semantic-cache advisors, TOON | `v0.5.0` |
+| **P6** Evals + observability | Golden set, evaluators in CI, OTel, Grafana dashboards | `v0.6.0` |
+| **P7** Angular UI | Upload, chat with citations, agent trace, eval view (EN/IT) | `v0.7.0` |
+| **P8** Deploy | Helm + kind, Terraform (AKS/EKS), release pipeline | `v1.0.0` |
+| Optional | Payments ledger module, LoRA fine-tune, voice | – |

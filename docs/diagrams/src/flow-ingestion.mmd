@@ -1,0 +1,31 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant API as api-service
+    participant M as MongoDB
+    participant K as Kafka
+    participant W as ingest-worker
+    participant O as Ollama
+    participant P as Postgres/pgvector
+
+    U->>API: POST /documents (file, Idempotency-Key)
+    API->>M: insert document {status: RECEIVED, sha256}
+    API->>K: doc.ingested v1 (documentId)
+    API-->>U: 202 Accepted {documentId}
+    K->>W: doc.ingested
+    W->>M: already processed? (idempotency by documentId+step)
+    alt FatturaPA XML
+        W->>W: parse XML → Invoice (no LLM)
+    else PDF / image
+        W->>O: structured output (+ vision for images) → Invoice
+    end
+    W->>W: Bean Validation + business rules
+    W->>M: save invoice, status EXTRACTED
+    W->>K: doc.extracted v1
+    W->>W: chunk (TokenTextSplitter)
+    W->>O: embed chunks
+    W->>P: upsert chunks + vectors
+    W->>M: status INDEXED
+    W->>K: doc.chunked v1
+    Note over W,K: On error: retry with backoff (3x) → doc.failed (DLQ), status FAILED
+    U->>API: GET /documents/{id} (or SSE status)
