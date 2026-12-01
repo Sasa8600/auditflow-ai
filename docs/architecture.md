@@ -65,7 +65,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    ui["<b>ui</b><br/>Angular (Signals)<br/>upload · chat · citations"]
+    ui["<b>web</b><br/>Angular 22 (zoneless, signals) + nginx<br/>upload · chat · citations · evals"]
     kc["<b>Keycloak</b><br/>OIDC"]
 
     subgraph app["Spring Boot 4 services"]
@@ -102,7 +102,7 @@ flowchart LR
 |---|---|---|
 | `api-service` | Sync user traffic: upload, chat (SSE), agents, MCP server, audit publishing | Replicas (stateless) |
 | `ingest-worker` | Async pipeline: parse → extract → validate → chunk → embed | Kafka partitions / consumer instances |
-| `ui` | Angular SPA | Static hosting |
+| `web` | Angular SPA (EN/IT) served by nginx, which proxies `/api` (same origin, SSE unbuffered) | Replicas (static) |
 
 ---
 

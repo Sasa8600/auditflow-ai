@@ -1,0 +1,90 @@
+<h1>{{ 'invoices.title' | t }}</h1>
+
+<section class="card spend">
+  <h2>{{ 'invoices.spend' | t }}</h2>
+  @if (spend.value().length === 0) {
+    <p class="muted">{{ 'invoices.empty' | t }}</p>
+  }
+  <div class="bars">
+    @for (b of spend.value(); track b.key) {
+      <div
+        class="bar"
+        [title]="
+          (b.totalGross | money: b.currency) + ' · ' + ('invoices.count' | t: { count: b.invoices })
+        "
+      >
+        <div class="fill" [style.height.%]="(b.totalGross / maxSpend()) * 100"></div>
+        <span class="label">{{ b.key }}</span>
+      </div>
+    }
+  </div>
+</section>
+
+<form class="filter" (submit)="$event.preventDefault(); supplier.set(box.value.trim())">
+  <input #box type="search" [placeholder]="'invoices.supplier' | t" [value]="supplier()" />
+  <button type="submit" class="primary">{{ 'invoices.search' | t }}</button>
+</form>
+
+@if (invoices.error()) {
+  <p class="error">{{ 'common.error' | t: { message: invoices.error()!.message } }}</p>
+} @else if (invoices.isLoading() && invoices.value().length === 0) {
+  <p class="muted">{{ 'common.loading' | t }}</p>
+} @else if (invoices.value().length === 0) {
+  <p class="muted">{{ 'invoices.empty' | t }}</p>
+} @else {
+  <table>
+    <thead>
+      <tr>
+        <th>{{ 'invoices.col.number' | t }}</th>
+        <th>{{ 'invoices.col.date' | t }}</th>
+        <th>{{ 'invoices.col.supplier' | t }}</th>
+        <th class="num">{{ 'invoices.col.net' | t }}</th>
+        <th class="num">{{ 'invoices.col.vat' | t }}</th>
+        <th class="num">{{ 'invoices.col.gross' | t }}</th>
+        <th>{{ 'invoices.col.source' | t }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (inv of invoices.value(); track inv.documentId) {
+        <tr
+          class="row"
+          [class.open]="selected() === inv.documentId"
+          (click)="toggle(inv.documentId)"
+        >
+          <td>{{ inv.invoiceNumber }}</td>
+          <td>{{ inv.issueDate | localDate }}</td>
+          <td>
+            {{ inv.supplierName }} <span class="muted">{{ inv.supplierVat }}</span>
+          </td>
+          <td class="num">{{ inv.totalNet | money: inv.currency }}</td>
+          <td class="num">{{ inv.totalVat | money: inv.currency }}</td>
+          <td class="num">{{ inv.totalGross | money: inv.currency }}</td>
+          <td>
+            <span class="badge">{{ inv.source }}</span>
+          </td>
+        </tr>
+        @if (selected() === inv.documentId) {
+          <tr class="findings">
+            <td colspan="7">
+              <strong>{{ 'invoices.findings' | t }}</strong>
+              @if (findings.isLoading()) {
+                <span class="muted">{{ 'common.loading' | t }}</span>
+              } @else if (findings.value().length === 0) {
+                <span class="muted">{{ 'invoices.noFindings' | t }}</span>
+              } @else {
+                <ul>
+                  @for (f of findings.value(); track f.ruleId + f.field) {
+                    <li>
+                      <span class="badge" [class]="severity(f.severity)">{{ f.severity }}</span>
+                      <code>{{ f.ruleId }}</code> {{ f.explanation }}
+                    </li>
+                  }
+                </ul>
+              }
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </table>
+}

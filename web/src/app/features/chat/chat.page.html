@@ -1,0 +1,77 @@
+<div class="head">
+  <h1>{{ 'chat.title' | t }}</h1>
+  <button type="button" class="link" (click)="newConversation()">{{ 'chat.new' | t }}</button>
+</div>
+
+<section class="log" aria-live="polite">
+  @if (turns().length === 0) {
+    <p class="muted">{{ 'chat.empty' | t }}</p>
+  }
+  @for (turn of turns(); track turn.id) {
+    @if (turn.role === 'user') {
+      <div class="bubble user">{{ turn.text }}</div>
+    } @else {
+      <article class="bubble assistant" [class.streaming]="turn.streaming">
+        @if (turn.agent || turn.tools.length) {
+          <div class="trace">
+            @if (turn.agent) {
+              <span class="badge" data-testid="agent">{{ 'agent.' + turn.agent | t }}</span>
+            }
+            @for (tool of turn.tools; track $index) {
+              <code class="tool" [title]="tool.arguments">{{ tool.name }}</code>
+            }
+          </div>
+        }
+        <p class="answer" data-testid="answer">
+          @for (s of segments(turn.text); track $index) {
+            @if (isCite(s)) {
+              <a class="cite" [href]="'#src-' + turn.id + '-' + s.cite">[{{ s.cite }}]</a>
+            } @else {
+              <span class="seg">{{ s.text }}</span>
+            }
+          }
+          @if (turn.streaming) {
+            <span class="caret" aria-hidden="true">▍</span>
+          }
+        </p>
+        @if (turn.error) {
+          <p class="error">{{ 'chat.error' | t: { message: turn.error } }}</p>
+        }
+        @if (turn.citations.length) {
+          <details class="sources" open>
+            <summary>{{ 'chat.sources' | t }}</summary>
+            <ol>
+              @for (c of turn.citations; track c.index) {
+                <li
+                  [id]="'src-' + turn.id + '-' + c.index"
+                  [class.cited]="c.cited"
+                  [value]="c.index"
+                >
+                  <strong>{{ c.fileName }}</strong>
+                  <span class="muted">· {{ 'chat.chunk' | t: { index: c.chunkIndex } }}</span>
+                  <div class="snippet">{{ c.snippet }}</div>
+                </li>
+              }
+            </ol>
+          </details>
+        }
+      </article>
+    }
+  }
+</section>
+
+<form class="composer" (ngSubmit)="send()">
+  <textarea
+    name="message"
+    rows="2"
+    [placeholder]="'chat.placeholder' | t"
+    [ngModel]="draft()"
+    (ngModelChange)="draft.set($event)"
+    (keydown.enter)="$event.preventDefault(); send()"
+  ></textarea>
+  @if (busy()) {
+    <button type="button" class="primary" (click)="stop()">{{ 'chat.stop' | t }}</button>
+  } @else {
+    <button type="submit" class="primary" [disabled]="!canSend()">{{ 'chat.send' | t }}</button>
+  }
+</form>

@@ -1,0 +1,53 @@
+<h1>{{ 'upload.title' | t }}</h1>
+<p class="muted">{{ 'upload.hint' | t }}</p>
+
+<label
+  class="dropzone"
+  [class.dragging]="dragging()"
+  (dragover)="$event.preventDefault(); dragging.set(true)"
+  (dragleave)="dragging.set(false)"
+  (drop)="onDrop($event)"
+>
+  <input #picker type="file" multiple [accept]="accept" (change)="onPick(picker)" />
+  <span>{{ 'upload.drop' | t }}</span>
+</label>
+
+@if (uploads().length === 0) {
+  <p class="muted">{{ 'upload.empty' | t }}</p>
+} @else {
+  <table>
+    <thead>
+      <tr>
+        <th>{{ 'upload.col.file' | t }}</th>
+        <th class="num">{{ 'upload.col.size' | t }}</th>
+        <th>{{ 'upload.col.status' | t }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (item of uploads(); track item.localId) {
+        <tr>
+          <td>
+            {{ item.fileName }}
+            @if (item.duplicate) {
+              <span class="badge">{{ 'upload.duplicate' | t }}</span>
+            }
+            @if (item.error) {
+              <div class="error">{{ 'upload.failed' | t: { message: item.error } }}</div>
+            }
+          </td>
+          <td class="num">{{ size(item.sizeBytes) }}</td>
+          <td>
+            <span class="badge" [class]="badge(item.status)" data-testid="status">
+              {{ 'status.' + item.status | t }}
+            </span>
+            <span class="steps" aria-hidden="true">
+              @for (s of pipeline; track s; let i = $index) {
+                <span class="dot" [class.done]="i <= step(item.status)"></span>
+              }
+            </span>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

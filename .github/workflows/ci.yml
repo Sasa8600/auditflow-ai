@@ -47,6 +47,31 @@ jobs:
           path: "*/target/*-SNAPSHOT.jar"
           retention-days: 3
 
+  web:
+    name: Web UI (format, tests + coverage, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+      - run: npm run format:check
+      # Vitest; fails under the coverage thresholds in angular.json
+      - run: npm run test:coverage
+      - run: npm run build
+
+      - name: Build image
+        run: docker build -t auditflow-web:${{ github.sha }} .
+
   images:
     name: Docker images
     needs: build

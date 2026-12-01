@@ -109,6 +109,20 @@ services:
     mem_limit: 1g
     restart: unless-stopped
 
+  web:
+    # Angular UI behind nginx; proxies /api to the api-service running on the host (./mvnw spring-boot:run).
+    build: ../web
+    image: auditflow-web:local
+    container_name: auditflow-web
+    profiles: ["ui"]
+    ports:
+      - "127.0.0.1:4200:8080"
+    environment:
+      API_URL: http://host.docker.internal:8080
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    mem_limit: 128m
+
   kafka-ui:
     image: ghcr.io/kafbat/kafka-ui:latest
     container_name: auditflow-kafka-ui

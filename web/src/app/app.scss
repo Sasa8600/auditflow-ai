@@ -1,0 +1,53 @@
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.brand {
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+  line-height: 1.2;
+}
+nav {
+  display: flex;
+  gap: 0.25rem;
+  flex: 1;
+  a {
+    padding: 0.4rem 0.8rem;
+    border-radius: 6px;
+    color: var(--text);
+    text-decoration: none;
+    &.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+  }
+}
+.lang button {
+  border: 1px solid var(--border);
+  background: transparent;
+  padding: 0.25rem 0.6rem;
+  cursor: pointer;
+  &:first-child {
+    border-radius: 6px 0 0 6px;
+  }
+  &:last-child {
+    border-radius: 0 6px 6px 0;
+  }
+  &.on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+}
+main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
