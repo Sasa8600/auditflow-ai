@@ -7,5 +7,9 @@ export const routes: Routes = [
     path: 'documents',
     loadComponent: () => import('./features/upload/upload.page').then((m) => m.UploadPage),
   },
+  {
+    path: 'chat',
+    loadComponent: () => import('./features/chat/chat.page').then((m) => m.ChatPage),
+  },
   { path: '**', redirectTo: 'documents' },
 ];
