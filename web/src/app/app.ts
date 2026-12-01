@@ -44,5 +44,7 @@ export class App {
   protected readonly nav: NavItem[] = [
     { path: '/documents', label: 'nav.upload' },
     { path: '/chat', label: 'nav.chat' },
+    { path: '/invoices', label: 'nav.invoices' },
+    { path: '/quality', label: 'nav.quality' },
   ];
 }

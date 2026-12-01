@@ -1,0 +1,130 @@
+<h1>{{ 'quality.title' | t }}</h1>
+
+<section class="card">
+  <div class="head">
+    <h2>{{ 'quality.evals' | t }}</h2>
+    <div class="actions">
+      <label>
+        <input
+          type="checkbox"
+          [checked]="judge()"
+          (change)="judge.set($any($event.target).checked)"
+        />
+        {{ 'quality.judge' | t }}
+      </label>
+      <button type="button" class="primary" [disabled]="running()" (click)="run()">
+        {{ (running() ? 'quality.running' : 'quality.run') | t }}
+      </button>
+    </div>
+  </div>
+  @if (runError()) {
+    <p class="error">{{ 'common.error' | t: { message: runError()! } }}</p>
+  }
+
+  @if (latest.hasValue()) {
+    @let run = latest.value();
+    <p class="muted" data-testid="run-meta">
+      {{ run.finishedAt | localDate: true }} · {{ 'quality.model' | t }}: {{ run.provider }}
+      {{ run.model ?? '' }}
+    </p>
+    <div class="tiles">
+      @for (m of metrics; track m) {
+        <div class="tile">
+          <span class="value badge" [class]="tone(run.scores[m])">{{
+            run.scores[m] | percent01
+          }}</span>
+          <span class="muted">{{ label(m) | t }}</span>
+        </div>
+      }
+      <div class="tile">
+        <span class="value badge">{{ run.scores.p95LatencyMs }} ms</span>
+        <span class="muted">{{ 'quality.metric.p95LatencyMs' | t }}</span>
+      </div>
+    </div>
+    <details>
+      <summary>{{ run.results.length }} × {{ 'quality.case' | t }}</summary>
+      <table>
+        <thead>
+          <tr>
+            <th>{{ 'quality.case' | t }}</th>
+            <th>{{ 'quality.routed' | t }}</th>
+            <th class="num">{{ 'quality.metric.factRecall' | t }}</th>
+            <th class="num">{{ 'quality.col.latency' | t }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of run.results; track r.caseId) {
+            <tr>
+              <td>
+                <code>{{ r.caseId }}</code>
+                @if (r.error) {
+                  <div class="error">{{ r.error }}</div>
+                }
+              </td>
+              <td>
+                <span class="badge" [class]="r.routedCorrectly ? 'ok' : 'err'">{{
+                  'agent.' + r.routedAgent | t
+                }}</span>
+              </td>
+              <td class="num">{{ r.factRecall | percent01 }}</td>
+              <td class="num">{{ r.latencyMs ? r.latencyMs + ' ms' : '–' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </details>
+  } @else if (noRun()) {
+    <p class="muted">{{ 'quality.noRun' | t }}</p>
+  } @else if (latest.error()) {
+    <p class="error">{{ 'common.error' | t: { message: latest.error()!.message } }}</p>
+  } @else {
+    <p class="muted">{{ 'common.loading' | t }}</p>
+  }
+</section>
+
+<h2>{{ 'quality.audit' | t }}</h2>
+@if (audit.value().length === 0) {
+  <p class="muted">{{ 'quality.audit.empty' | t }}</p>
+} @else {
+  <table data-testid="audit">
+    <thead>
+      <tr>
+        <th>{{ 'quality.col.time' | t }}</th>
+        <th>{{ 'quality.col.operation' | t }}</th>
+        <th>{{ 'quality.col.model' | t }}</th>
+        <th class="num">{{ 'quality.col.tokens' | t }}</th>
+        <th class="num">{{ 'quality.col.latency' | t }}</th>
+        <th>{{ 'quality.col.outcome' | t }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (e of audit.value(); track e.id) {
+        <tr>
+          <td>{{ e.occurredAt | localDate: true }}</td>
+          <td>
+            {{ e.operation }}
+            @if (e.agent) {
+              <span class="muted">{{ e.agent }}</span>
+            }
+          </td>
+          <td>{{ e.provider }} {{ e.model }}</td>
+          <td class="num">{{ tokens(e) }}</td>
+          <td class="num">{{ e.latencyMs }} ms</td>
+          <td>
+            <span
+              class="badge"
+              [class]="e.outcome === 'OK' ? 'ok' : e.outcome === 'BLOCKED' ? 'warn' : 'err'"
+              >{{ e.outcome }}</span
+            >
+            @if (e.cacheHit) {
+              <span class="badge">{{ 'quality.cache' | t }}</span>
+            }
+            @if (e.piiRedactions > 0) {
+              <span class="badge warn">{{ 'quality.pii' | t: { count: e.piiRedactions } }}</span>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

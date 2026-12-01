@@ -11,5 +11,13 @@ export const routes: Routes = [
     path: 'chat',
     loadComponent: () => import('./features/chat/chat.page').then((m) => m.ChatPage),
   },
+  {
+    path: 'invoices',
+    loadComponent: () => import('./features/invoices/invoices.page').then((m) => m.InvoicesPage),
+  },
+  {
+    path: 'quality',
+    loadComponent: () => import('./features/quality/quality.page').then((m) => m.QualityPage),
+  },
   { path: '**', redirectTo: 'documents' },
 ];
