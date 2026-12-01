@@ -1,0 +1,70 @@
+name: Evals
+
+# Live golden-set evaluation against a real local model (Ollama). Not a PR gate: it takes
+# ~15 minutes on a CPU runner. Run it by hand, on a schedule, or by labelling a PR `run-evals`.
+on:
+  workflow_dispatch:
+    inputs:
+      chat-model:
+        description: Ollama chat model
+        default: qwen2.5:3b
+      judge:
+        description: Also run the LLM-as-judge evaluators
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 3 * * 1"
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'run-evals'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OLLAMA_CHAT_MODEL: ${{ inputs.chat-model || 'qwen2.5:3b' }}
+      OLLAMA_EMBEDDING_MODEL: nomic-embed-text
+      JUDGE: ${{ inputs.judge || false }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build jars
+        run: ./mvnw -B -ntp -DskipTests -Djacoco.skip package
+
+      - name: Start infrastructure
+        run: docker compose -f deploy/docker-compose.yml up -d --wait kafka mongo postgres redis
+
+      - name: Install Ollama and pull models
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama pull "$OLLAMA_CHAT_MODEL"
+          ollama pull "$OLLAMA_EMBEDDING_MODEL"
+
+      - name: Start services
+        run: |
+          nohup java -jar ingest-worker/target/*-SNAPSHOT.jar > worker.log 2>&1 &
+          nohup java -jar api-service/target/*-SNAPSHOT.jar > api.log 2>&1 &
+
+      - name: Run golden set
+        run: scripts/run-evals.sh http://localhost:8080 "$JUDGE" > eval-run.json
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-run
+          path: |
+            eval-run.json
+            api.log
+            worker.log
+          retention-days: 14
