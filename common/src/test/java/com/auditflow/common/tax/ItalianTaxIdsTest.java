@@ -1,4 +1,4 @@
-package com.auditflow.worker.application;
+package com.auditflow.common.tax;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

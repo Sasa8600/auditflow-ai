@@ -120,7 +120,7 @@ flowchart TB
         router["AgentRouter<br/>(routing pattern)"]
         validator["InvoiceValidatorAgent"]
         compliance["ComplianceCheckerAgent"]
-        analyst["SpendAnalystAgent<br/>(Text-to-Mongo, read-only)"]
+        analyst["SpendAnalystAgent<br/>(typed read-only tools, ADR 0010)"]
         tools["Tools (@Tool)<br/>findInvoices · monthlySummary<br/>searchDocs · checkVat"]
     end
 
@@ -307,4 +307,4 @@ Ollama runs **natively** (not in Docker) to use the Apple GPU. Containers reach 
 | 16 GB RAM pressure | Memory limits, on-demand observability stack, smaller fallback model |
 | Local model quality for extraction | Deterministic FatturaPA XML parser first; LLM only for PDFs/images; validation + eval set |
 | Hallucinated answers | Citations mandatory, groundedness evals, "I don't know" prompt policy |
-| Text-to-Mongo injection | Allow-list of read-only aggregation stages, schema-bound collections, max docs limit |
+| Text-to-Mongo injection | Avoided: typed read-only tools with bounded parameters instead of model-written queries (ADR 0010) |

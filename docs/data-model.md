@@ -58,15 +58,15 @@ erDiagram
         date updatedAt
     }
     CONVERSATION {
-        string _id
+        string _id "UUID, collection conversations"
         string tenantId
-        string userId
+        string title "first message, 80 chars"
         date createdAt
+        date updatedAt
     }
     CHAT_MESSAGE {
-        string conversationId
-        string role
-        string content "PII-redacted"
+        string conversationId "collection chat_memory (ordered messages array)"
+        object message "content, type USER|ASSISTANT|SYSTEM|TOOL, metadata"
         date timestamp
     }
     AI_AUDIT_EVENT {

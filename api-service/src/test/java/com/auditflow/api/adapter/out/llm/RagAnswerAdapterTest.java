@@ -45,11 +45,15 @@ class RagAnswerAdapterTest {
     }
 
     private RagAnswerAdapter adapter(boolean rewrite) {
-        return new RagAnswerAdapter(
-                ChatClient.builder(chatModel),
+        var builder = ChatClient.builder(chatModel);
+        return new RagAnswerAdapter(builder, ragFactory(builder, search, rewrite), "ollama");
+    }
+
+    static RagAdvisorFactory ragFactory(ChatClient.Builder builder, SearchDocumentsUseCase search, boolean rewrite) {
+        return new RagAdvisorFactory(
+                builder,
                 search,
                 new RagProperties(2, rewrite, 20),
-                "ollama",
                 new ClassPathResource("prompts/rag-answer.st"),
                 new ClassPathResource("prompts/rag-no-context.st"));
     }
