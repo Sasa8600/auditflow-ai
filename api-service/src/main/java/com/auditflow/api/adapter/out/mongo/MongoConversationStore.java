@@ -12,7 +12,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Component;
 
-/** {@code conversations}: id, tenant, title. Messages live in Spring AI's {@code ai_chat_memory}. */
+/** {@code conversations}: id, tenant, title. Messages live in {@code chat_memory}. */
 @Component
 class MongoConversationStore implements ConversationStore {
 

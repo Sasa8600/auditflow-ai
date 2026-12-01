@@ -65,7 +65,7 @@ erDiagram
         date updatedAt
     }
     CHAT_MESSAGE {
-        string conversationId "collection ai_chat_memory (Spring AI)"
+        string conversationId "collection chat_memory (ordered messages array)"
         object message "content, type USER|ASSISTANT|SYSTEM|TOOL, metadata"
         date timestamp
     }

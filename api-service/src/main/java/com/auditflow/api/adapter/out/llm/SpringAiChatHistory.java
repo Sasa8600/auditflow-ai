@@ -7,7 +7,7 @@ import org.springframework.ai.chat.memory.ChatMemoryRepository;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.stereotype.Component;
 
-/** Conversation history from Spring AI's {@link ChatMemoryRepository} (MongoDB {@code ai_chat_memory}). */
+/** Conversation history from Spring AI's {@link ChatMemoryRepository} (MongoDB {@code chat_memory}). */
 @Component
 class SpringAiChatHistory implements ChatHistory {
 

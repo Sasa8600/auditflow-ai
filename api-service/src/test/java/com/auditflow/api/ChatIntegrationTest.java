@@ -29,7 +29,7 @@ import reactor.core.publisher.Flux;
 
 /**
  * /chat end to end with a stubbed model: routing, SSE stream, chat memory in MongoDB
- * ({@code ai_chat_memory}), conversation ownership and GDPR delete.
+ * ({@code chat_memory}), conversation ownership and GDPR delete.
  */
 @AutoConfigureMockMvc
 class ChatIntegrationTest extends AbstractIntegrationTest {

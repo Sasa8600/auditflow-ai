@@ -50,12 +50,6 @@ spring:
       audio:
         speech: none
         transcription: none
-    chat:
-      memory:
-        repository:
-          mongo:
-            # Spring AI collection ai_chat_memory; TTL index left to the retention job (P5).
-            create-indices: true
     vectorstore:
       pgvector:
         # Schema is owned by Flyway (common/src/main/resources/db/migration), not by Spring AI.

@@ -16,7 +16,7 @@ ChatController ──▶ ChatService
               SpringAiAgentRuntime.run(agent, tenant, conversationId, message)
                      │  ChatClient for that agent (built once):
                      │    system prompt prompts/agents/<agent>.st  + {today}
-                     │    MessageChatMemoryAdvisor ──▶ MongoChatMemoryRepository (ai_chat_memory)
+                     │    MessageChatMemoryAdvisor ──▶ OrderedMongoChatMemoryRepository (chat_memory)
                      │    DOCUMENT_QA:  RetrievalAugmentationAdvisor (P3 hybrid RAG)
                      │    others:       @Tool sets
                      │        INVOICE_VALIDATOR   find_invoices, invoice_findings, check_vat, search_documents
@@ -76,7 +76,7 @@ Reading order: `ChatService` → `SpringAiAgentRuntime` → `tools/*` → `Invoi
 | `ToolContext` for hidden, per-request values (tenant, listener) | `ToolSupport`, `SpringAiAgentRuntime` |
 | `defaultTools(...)` per `ChatClient`; `ToolCallbacks.from(...)` to inspect definitions in tests | runtime, `AgentToolsTest` |
 | Chat memory: `MessageWindowChatMemory`, `MessageChatMemoryAdvisor`, `ChatMemory.CONVERSATION_ID` | runtime |
-| `MongoChatMemoryRepository` auto-configuration (`spring.ai.chat.memory.repository.mongo.*`) | `pom.xml`, `application.yml`, `SpringAiChatHistory` |
+| Custom `ChatMemoryRepository` (`OrderedMongoChatMemoryRepository`) picked up by the `ChatMemory` auto-configuration | `OrderedMongoChatMemoryRepository`, `SpringAiChatHistory` |
 | Streaming: `.stream().content()` → `Flux<String>` | runtime |
 | Structured output for routing: `.call().entity(RouteDecision.class)` with an enum field | `LlmIntentClassifier` |
 | `defaultSystem(Resource)` + per-request `system(sp -> sp.param(...))` template params | runtime |
@@ -89,7 +89,6 @@ Patterns: **routing** (classifier → specialised agent), **strategy** (one clie
 
 | Property | Default | Purpose |
 |---|---|---|
-| `spring.ai.chat.memory.repository.mongo.create-indices` | `true` | Index on `conversationId`, `timestamp` |
 | `prompts/router.st`, `prompts/agents/*.st` | – | Router and agent instructions (EN, answers follow the user's language) |
 | `auditflow.rag.*` | as P3 | Used by the Q&A agent too |
 
@@ -104,7 +103,7 @@ Patterns: **routing** (classifier → specialised agent), **strategy** (one clie
 | `AgentToolsTest` | unit | Tenant from context, limits clamped, lenient dates, snake_case tool names, `ToolContext` not in the JSON schema |
 | `LlmIntentClassifierTest` | unit, mocked `ChatModel` | Structured route, system prompt, temperature 0 |
 | `SpringAiAgentRuntimeTest` | unit, mocked streaming `ChatModel` | Token order, `Completed`, per-agent tools in the request, memory across turns, citations for Q&A, error → `Failed` |
-| `ChatIntegrationTest` | Testcontainers Mongo, stubbed `ChatModel` | Full SSE turn, history from `ai_chat_memory`, delete, foreign id → 404 |
+| `ChatIntegrationTest` | Testcontainers Mongo, stubbed `ChatModel` | Full SSE turn, history from `chat_memory` in order, delete, foreign id → 404 |
 
 The model's real tool choice is not tested in CI (no model). P6 adds evaluations for routing and answers on a golden set.
 
@@ -120,7 +119,7 @@ Small local models choose tools better from a short list with focused instructio
 Security and reliability. With typed tools the model only fills parameters; the query is fixed, tenant-scoped and bounded. A model-written pipeline could drop the tenant filter, use `$out`/`$merge`, or scan everything, and local models often write invalid pipelines. New analytics cost a new tool, which is a fair trade.
 
 **Q: How does chat memory work, and where is it stored?**
-`MessageChatMemoryAdvisor` loads the last N messages for the conversation id (advisor param) before the call and appends the new user/assistant messages after it. `MessageWindowChatMemory` keeps the window; the repository is Spring AI's MongoDB implementation (`ai_chat_memory`). A separate `conversations` collection stores which tenant owns which id, and every history/delete call checks it.
+`MessageChatMemoryAdvisor` loads the last N messages for the conversation id (advisor param) before the call and appends the new user/assistant messages after it. `MessageWindowChatMemory` keeps the window; the repository is our own `OrderedMongoChatMemoryRepository` (`chat_memory`): one document per conversation with an ordered array. We first used Spring AI's `MongoChatMemoryRepository`, but it writes one document per message stamped with `Instant.now()`; a user and assistant message saved in the same millisecond tie on the sort key, and CI caught the history coming back as ASSISTANT, USER. Good interview story: implement the interface, keep the advisor. A separate `conversations` collection stores which tenant owns which id, and every history/delete call checks it.
 
 **Q: How do you stream tokens and tool events to the browser?**
 `.stream().content()` gives a `Flux<String>`; I map tokens to events and merge them with a per-request sink fed by the tools, then append a final event with citations. Spring MVC returns `Flux<ServerSentEvent>` as `text/event-stream`. Errors after the stream started cannot change the HTTP status, so they become an `error` event.

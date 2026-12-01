@@ -11,7 +11,7 @@ P4 adds a chat where users ask about invoices, compliance and spend in English o
 - **One `ChatClient` per agent**, built once: own system prompt (`prompts/agents/*.st`), own small tool set, shared `MessageChatMemoryAdvisor`.
 - **Typed tools instead of Text-to-Mongo:** `@Tool` methods (`find_invoices`, `invoice_findings`, `monthly_spend_summary`, `top_suppliers`, `check_vat`, `search_documents`) with simple parameters (ISO date strings, names, limits). They call the same `QueryInvoicesUseCase` as the REST API: read-only, bounded (limits ≤ 20, ranges ≤ 5 years), Decimal128 sums.
 - **Tenant from `ToolContext`, never from the model:** the runtime puts the tenant in the tool context; tools throw without it.
-- **Chat memory in MongoDB** via Spring AI's `MongoChatMemoryRepository` (`ai_chat_memory`) + `MessageWindowChatMemory` (20 messages); a `conversations` collection records which tenant owns which conversation id.
+- **Chat memory in MongoDB** via a custom Spring AI `ChatMemoryRepository` (`OrderedMongoChatMemoryRepository`, collection `chat_memory`, one document per conversation with an ordered `messages` array; Spring AI's `MongoChatMemoryRepository` stores one document per message with `Instant.now()` and messages saved in the same millisecond come back in random order) + `MessageWindowChatMemory` (20 messages); a `conversations` collection records which tenant owns which conversation id.
 - **Streaming over SSE** (`meta`, `token`, `tool`, `final`, `error`): tool calls are pushed into the same stream from a per-request trace, citations are computed from the retrieved chunks at the end.
 
 ## Alternatives considered
