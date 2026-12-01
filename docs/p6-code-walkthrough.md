@@ -77,8 +77,8 @@ HTTP ─▶ api-service ─▶ Kafka ─▶ ingest-worker ─▶ Kafka ─▶ ap
 auditflow.evals.golden-set: classpath:evals/golden-set.json
 management:
   tracing.sampling.probability: ${TRACING_SAMPLING:1.0}
-  opentelemetry.tracing.export.otlp.endpoint: ${OTLP_TRACES:http://localhost:4318/v1/traces}
-  otlp.metrics.export.url: ${OTLP_METRICS:http://localhost:4318/v1/metrics}
+  opentelemetry.tracing.export.otlp.endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+  otlp.metrics.export.url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
 ```
 Test profiles turn OTLP export off. Start LGTM with `docker compose -f deploy/docker-compose.yml --profile observability up -d lgtm`, then open Grafana on `http://localhost:3000`, dashboard "AuditFlow AI".
 
