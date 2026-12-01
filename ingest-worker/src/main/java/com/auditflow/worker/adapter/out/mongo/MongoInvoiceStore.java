@@ -5,9 +5,12 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 
 import com.auditflow.worker.application.port.out.InvoiceStore;
 import com.auditflow.worker.domain.invoice.ComplianceFinding;
+import com.auditflow.worker.domain.invoice.ExtractionSource;
 import com.auditflow.worker.domain.invoice.Invoice;
 import com.auditflow.worker.domain.invoice.InvoiceLine;
 import com.auditflow.worker.domain.invoice.Party;
+import com.auditflow.worker.domain.invoice.Severity;
+import com.auditflow.worker.domain.invoice.StoredInvoice;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -16,6 +19,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import org.bson.Document;
 import org.bson.types.Decimal128;
 import org.springframework.data.domain.Sort;
@@ -75,6 +79,71 @@ class MongoInvoiceStore implements InvoiceStore {
             mongo.insert(rows, FINDINGS);
         }
         return documentId;
+    }
+
+    @Override
+    public Optional<StoredInvoice> find(String documentId) {
+        Document doc = mongo.findOne(query(where("_id").is(documentId)), Document.class, INVOICES);
+        if (doc == null) {
+            return Optional.empty();
+        }
+        List<ComplianceFinding> findings =
+                mongo
+                        .find(query(where("documentId").is(documentId)).with(Sort.by("_id")), Document.class, FINDINGS)
+                        .stream()
+                        .map(f -> new ComplianceFinding(
+                                f.getString("ruleId"),
+                                Severity.valueOf(f.getString("severity")),
+                                f.getString("field"),
+                                f.getString("explanation")))
+                        .toList();
+        return Optional.of(new StoredInvoice(fromDocument(doc), findings));
+    }
+
+    static Invoice fromDocument(Document doc) {
+        List<InvoiceLine> lines = doc.getList("lines", Document.class, List.of()).stream()
+                .map(l -> new InvoiceLine(
+                        l.getInteger("lineNumber", 0),
+                        l.getString("description"),
+                        decimal(l, "quantity"),
+                        decimal(l, "unitPrice"),
+                        decimal(l, "netAmount"),
+                        decimal(l, "vatRate")))
+                .toList();
+        Date issueDate = doc.getDate("issueDate");
+        Number confidence = doc.get("extractionConfidence", Number.class);
+        return new Invoice(
+                doc.getString("invoiceNumber"),
+                doc.getString("documentType"),
+                issueDate == null ? null : LocalDate.ofInstant(issueDate.toInstant(), ZoneOffset.UTC),
+                doc.getString("currency"),
+                party(doc.get("supplier", Document.class)),
+                party(doc.get("customer", Document.class)),
+                lines,
+                decimal(doc, "totalNet"),
+                decimal(doc, "totalVat"),
+                decimal(doc, "totalGross"),
+                ExtractionSource.valueOf(doc.getString("source")),
+                confidence == null ? 0.0 : confidence.doubleValue());
+    }
+
+    private static Party party(Document doc) {
+        return doc == null
+                ? null
+                : new Party(
+                        doc.getString("name"),
+                        doc.getString("vatNumber"),
+                        doc.getString("taxCode"),
+                        doc.getString("country"));
+    }
+
+    private static BigDecimal decimal(Document doc, String field) {
+        Object value = doc.get(field);
+        return switch (value) {
+            case Decimal128 d -> d.bigDecimalValue();
+            case Number n -> new BigDecimal(n.toString());
+            case null, default -> null;
+        };
     }
 
     static Document toDocument(String tenantId, String documentId, Invoice invoice, Instant now) {

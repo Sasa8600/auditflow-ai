@@ -4,7 +4,7 @@
 |---|---|---|
 | **P1** Skeleton + ingestion ✅ | Multi-module build, quality gates, CI, Docker Compose, upload → Mongo → Kafka → worker, DLQ, provider switch hello-world | `v0.1.0` |
 | **P2** Extraction ✅ | FatturaPA XML parser, PDF/vision structured output, validation ([walkthrough](p2-code-walkthrough.md), [ADR 0008](adr/0008-deterministic-parsing-first-llm-extraction-fallback.md)) | `v0.2.0` |
-| **P3** Hybrid RAG | Chunking, embeddings, pgvector + FTS, rank fusion, citations | `v0.3.0` |
+| **P3** Hybrid RAG ✅ | Chunking, embeddings, pgvector + FTS, rank fusion, citations ([walkthrough](p3-code-walkthrough.md)) | `v0.3.0` |
 | **P4** Agents + tools | Router, 3 agents, `@Tool`s, chat memory, SSE streaming | `v0.4.0` |
 | **P5** MCP, guardrails, cache | MCP server, PII/audit/semantic-cache advisors, TOON | `v0.5.0` |
 | **P6** Evals + observability | Golden set, evaluators in CI, OTel, Grafana dashboards | `v0.6.0` |

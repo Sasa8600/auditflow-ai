@@ -24,16 +24,18 @@ See [docs/architecture.md](docs/architecture.md).
 ![Containers](docs/diagrams/containers.svg)
 
 ## Status
-**P2 (extraction) is in place:** the worker turns FatturaPA XML (deterministic parser), digital PDFs (text + LLM structured output) and photos/scanned PDFs (vision LLM) into invoices, validates them (totals, Italian VAT rates, partita IVA / codice fiscale check digits), stores `invoices` + `compliance_findings` in MongoDB and publishes `doc.extracted` ([ADR 0008](docs/adr/0008-deterministic-parsing-first-llm-extraction-fallback.md)).
+**P3 (hybrid RAG) is in place:** every extracted invoice is rendered as text (plus the PDF text layer), chunked, embedded and stored in pgvector by its own consumer group; `POST /api/v1/search` fuses vector and full-text results with Reciprocal Rank Fusion, and `POST /api/v1/ask` answers only from the retrieved chunks with numbered citations, via Spring AI's `RetrievalAugmentationAdvisor` ([ADR 0009](docs/adr/0009-hybrid-search-in-one-pgvector-table-with-rrf.md)).
+
+**P2 (extraction):** the worker turns FatturaPA XML (deterministic parser), digital PDFs (text + LLM structured output) and photos/scanned PDFs (vision LLM) into invoices, validates them (totals, Italian VAT rates, partita IVA / codice fiscale check digits), stores `invoices` + `compliance_findings` in MongoDB and publishes `doc.extracted` ([ADR 0008](docs/adr/0008-deterministic-parsing-first-llm-extraction-fallback.md)).
 
 **P1 (skeleton + ingestion):** upload → MongoDB → Kafka `doc.ingested` → `ingest-worker` (checksum validation, idempotency, retries, DLQ `doc.failed`), plus a ChatClient hello endpoint that runs on Ollama or a hosted provider by profile. See the [roadmap](docs/roadmap.md).
 
 ## Modules
 | Module | Port | What it does |
 |---|---|---|
-| `common` | – | Kafka event envelope + versioned payloads (`DocIngestedV1`, `DocExtractedV1`, `DocFailedV1`) |
-| `api-service` | 8080 | REST API, uploads, Spring AI `ChatClient`, OpenAPI |
-| `ingest-worker` | 8081 | Kafka consumers: checksum, invoice extraction (FatturaPA / PDF / vision), validation, retry + DLQ |
+| `common` | – | Kafka event envelope + versioned payloads (`DocIngestedV1`, `DocExtractedV1`, `DocChunkedV1`, `DocFailedV1`), Flyway migrations for Postgres |
+| `api-service` | 8080 | REST API, uploads, hybrid search, RAG answers with citations, Spring AI `ChatClient`, OpenAPI |
+| `ingest-worker` | 8081 | Kafka consumers: checksum, invoice extraction (FatturaPA / PDF / vision), validation, chunking + embedding into pgvector, retry + DLQ |
 | `deploy/` | – | Docker Compose (Kafka KRaft, MongoDB, PostgreSQL + pgvector, Redis), Dockerfile |
 
 ## Quick start (Mac mini / any machine with Docker)
@@ -66,7 +68,7 @@ curl -i -X POST localhost:8080/api/v1/documents \
   -H 'Idempotency-Key: demo-1' \
   -F 'file=@invoice.xml;type=application/xml'
 
-# Status: RECEIVED → VALIDATED (checksum) → EXTRACTED (invoice stored)
+# Status: RECEIVED → VALIDATED (checksum) → EXTRACTED (invoice stored) → INDEXED (chunks in pgvector)
 curl localhost:8080/api/v1/documents/<documentId>
 
 # PDF or photo of a bill: extracted by the local LLM (structured output / vision)
@@ -79,6 +81,11 @@ docker exec -it auditflow-mongo mongosh auditflow --eval 'db.compliance_findings
 
 # Same Idempotency-Key or same content again → same documentId, "duplicate": true
 
+# Hybrid search (vector + full-text, both ranks shown) and a cited answer (P3)
+curl -s localhost:8080/api/v1/search -H 'Content-Type: application/json' -d '{"query":"2026/0042 IVA","topK":3}'
+curl -s localhost:8080/api/v1/ask -H 'Content-Type: application/json' -d '{"question":"Quanto è l IVA della fattura 2026/0042?"}'
+docker exec -it auditflow-postgres psql -U auditflow -c 'SELECT document_id, chunk_index, left(content, 60) FROM document_chunk'
+
 # Ask the configured model (shows provider + model)
 curl 'localhost:8080/api/v1/assistant/hello?message=Ciao,%20chi%20sei?'
 ```
@@ -88,7 +95,7 @@ curl 'localhost:8080/api/v1/assistant/hello?message=Ciao,%20chi%20sei?'
 SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl api-service spring-boot:run
 SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker spring-boot:run
 ```
-`application-local.yml` selects Ollama, `application-provider.yml` selects OpenAI. Models are YAML/env only (`OLLAMA_CHAT_MODEL`, `OLLAMA_VISION_MODEL`, `OPENAI_CHAT_MODEL`, `OPENAI_VISION_MODEL`). Low on RAM? `OLLAMA_CHAT_MODEL=qwen3:4b`.
+`application-local.yml` selects Ollama, `application-provider.yml` selects OpenAI. Models are YAML/env only (`OLLAMA_CHAT_MODEL`, `OLLAMA_VISION_MODEL`, `OLLAMA_EMBEDDING_MODEL`, `OPENAI_CHAT_MODEL`, `OPENAI_VISION_MODEL`, `OPENAI_EMBEDDING_MODEL`). Embeddings are 768-dim in both profiles, so the same pgvector table works for both. Low on RAM? `OLLAMA_CHAT_MODEL=qwen3:4b`.
 
 ### Quality gates (run on every PR)
 | Gate | Tool |
@@ -111,6 +118,7 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker s
 | [Roadmap](docs/roadmap.md) | Phases P1–P8 |
 | [P1 code walkthrough](docs/p1-code-walkthrough.md) | Request flow, patterns, tests, interview Q&A |
 | [P2 code walkthrough](docs/p2-code-walkthrough.md) | Extraction flow, Spring AI structured output + vision, validation, interview Q&A |
+| [P3 code walkthrough](docs/p3-code-walkthrough.md) | Indexing, hybrid search + RRF, modular RAG with citations, interview Q&A |
 
 ## Results
 <!-- fill as milestones land -->

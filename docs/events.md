@@ -3,7 +3,7 @@
 | Topic | Producer | Consumer | Key | Partitions (local) | Retention |
 |---|---|---|---|---|---|
 | `doc.ingested` | api-service | ingest-worker (extract) | documentId | 3 | 7 d |
-| `doc.extracted` | ingest-worker | ingest-worker (chunk/embed), api-service (notify) | documentId | 3 | 7 d |
+| `doc.extracted` | ingest-worker | ingest-worker indexer (group `ingest-worker-indexer`: chunk + embed), api-service (notify, later) | documentId | 3 | 7 d |
 | `doc.chunked` | ingest-worker | api-service (notify, cache invalidation) | documentId | 3 | 7 d |
 | `doc.failed` | ingest-worker (DLQ) | ops / UI | documentId | 1 | 30 d |
 | `ai.audit.events` | api-service | audit-sink → Mongo | tenantId | 3 | 30 d |
@@ -32,7 +32,7 @@
 // doc.chunked
 { "documentId": "…", "chunks": 14, "embeddingModel": "nomic-embed-text", "dimensions": 768 }
 
-// doc.failed
+// doc.failed (step: VALIDATE | EXTRACT from doc.ingested, INDEX from doc.extracted)
 { "documentId": "…", "step": "EXTRACT", "attempts": 3, "errorType": "ExtractionUnavailableException", "message": "…",
   "sourceTopic": "doc.ingested", "sourcePartition": 0, "sourceOffset": 42 }
 

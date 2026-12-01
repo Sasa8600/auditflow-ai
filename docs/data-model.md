@@ -52,7 +52,7 @@ erDiagram
     }
     PROCESSING_STEP {
         string _id "documentId:step"
-        string step "EXTRACT|CHUNK|EMBED"
+        string step "VALIDATE|EXTRACT|INDEX"
         string status
         int attempts
         date updatedAt
@@ -93,25 +93,24 @@ Migrations: **Mongock**. Validation: MongoDB JSON Schema on `invoices`.
 ## PostgreSQL + pgvector
 
 ```sql
-CREATE EXTENSION IF NOT EXISTS vector;
-
+-- common/src/main/resources/db/migration/V1__document_chunk.sql (Flyway, ADR 0009)
 CREATE TABLE document_chunk (
-    id            UUID PRIMARY KEY,
-    tenant_id     TEXT        NOT NULL,
-    document_id   TEXT        NOT NULL,
-    chunk_index   INT         NOT NULL,
-    content       TEXT        NOT NULL,
-    metadata      JSONB       NOT NULL DEFAULT '{}',   -- docType, page, supplier, date
-    embedding     VECTOR(768) NOT NULL,                 -- nomic-embed-text = 768 dims
-    content_tsv   TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', content)) STORED,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (document_id, chunk_index)
+    id          UUID PRIMARY KEY,                       -- name-based UUID of documentId:chunkIndex
+    content     TEXT        NOT NULL,
+    metadata    JSONB       NOT NULL DEFAULT '{}',      -- tenantId, documentId, chunkIndex, fileName, invoiceNumber, supplierName, issueDate, ...
+    embedding   VECTOR(768) NOT NULL,                   -- nomic-embed-text = 768 dims (OpenAI asked for 768 too)
+    tenant_id   TEXT GENERATED ALWAYS AS (metadata ->> 'tenantId') STORED,
+    document_id TEXT GENERATED ALWAYS AS (metadata ->> 'documentId') STORED,
+    chunk_index INT  GENERATED ALWAYS AS ((metadata ->> 'chunkIndex')::int) STORED,
+    content_tsv TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', content)) STORED,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX ON document_chunk USING hnsw (embedding vector_cosine_ops);
 CREATE INDEX ON document_chunk USING gin (content_tsv);
-CREATE INDEX ON document_chunk (tenant_id);
+CREATE INDEX ON document_chunk (tenant_id, document_id);
 ```
-Hybrid search = top-k vector + top-k full-text → **Reciprocal Rank Fusion** → optional LLM rerank. Migrations: **Flyway**. Changing embedding model ⇒ new column/table + re-index job.
+Spring AI's `PgVectorStore` writes only `id, content, metadata, embedding`; Postgres fills the generated columns.
+Hybrid search = top-k×4 vector + top-k×4 full-text → **Reciprocal Rank Fusion** (k = 60) → top-k. Migrations: **Flyway** (both services run them; the history table lock makes that safe). Changing embedding model ⇒ new column/table + re-index job.
 
 ## Redis
 | Key | Value | TTL |
