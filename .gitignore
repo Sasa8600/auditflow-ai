@@ -14,3 +14,11 @@ target/
 .env
 deploy/data/
 uploads/
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+backend.hcl

@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "auditflow.fullname" . }}-config
+  labels:
+    {{- include "auditflow.labels" . | nindent 4 }}
+data:
+  DEPLOY_ENV: {{ .Values.config.deployEnv | quote }}
+  LOG_FORMAT: {{ .Values.config.logFormat | quote }}
+  KAFKA_BOOTSTRAP_SERVERS: {{ .Values.config.kafkaBootstrapServers | quote }}
+  POSTGRES_URL: {{ .Values.config.postgresUrl | quote }}
+  REDIS_URI: {{ .Values.config.redisUri | quote }}
+  OLLAMA_BASE_URL: {{ .Values.config.ollama.baseUrl | quote }}
+  OLLAMA_CHAT_MODEL: {{ .Values.config.ollama.chatModel | quote }}
+  OLLAMA_EMBEDDING_MODEL: {{ .Values.config.ollama.embeddingModel | quote }}
+  OLLAMA_VISION_MODEL: {{ .Values.config.ollama.visionModel | quote }}
+  AUDITFLOW_PII_MODE: {{ .Values.config.piiMode | quote }}
+  AUDITFLOW_CACHE_ENABLED: {{ .Values.config.cacheEnabled | quote }}
+  TRACING_SAMPLING: {{ .Values.config.tracingSampling | quote }}
+  AUDITFLOW_SECURITY_ENABLED: {{ .Values.security.enabled | quote }}
+  {{- if .Values.security.enabled }}
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: {{ required "security.issuerUri is required when security.enabled=true" .Values.security.issuerUri | quote }}
+  {{- end }}

@@ -1,0 +1,4 @@
+name        = "auditflow"
+environment = "dev"
+location    = "italynorth"
+# node_vm_size = "Standard_D4s_v5"

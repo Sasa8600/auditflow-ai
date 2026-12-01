@@ -81,6 +81,12 @@ spring:
         index-type: HNSW
 
 auditflow:
+  security:
+    # Off locally; on in Kubernetes with Keycloak (ADR 0015). Also set
+    # SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI to the realm URL.
+    enabled: ${AUDITFLOW_SECURITY_ENABLED:false}
+    tenant-claim: tenant_id
+    roles-claim: realm_access.roles
   storage:
     root: ${AUDITFLOW_STORAGE_ROOT:${user.home}/.auditflow/uploads}
   upload:

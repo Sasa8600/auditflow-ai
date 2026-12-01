@@ -1,0 +1,10 @@
+AuditFlow AI {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}".
+
+{{- if .Values.ingress.enabled }}
+UI and API: http{{ if .Values.ingress.tls }}s{{ end }}://{{ .Values.ingress.host }}/  (API under /api, MCP under /mcp)
+{{- else }}
+kubectl port-forward svc/{{ include "auditflow.fullname" . }}-web 4200:80   →  http://localhost:4200
+{{- end }}
+
+Check it:  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+Security:  {{ if .Values.security.enabled }}JWT required (issuer {{ .Values.security.issuerUri }}){{ else }}OFF (demo mode){{ end }}

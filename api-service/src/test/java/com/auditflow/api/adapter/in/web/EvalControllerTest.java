@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.auditflow.api.application.port.in.EvaluateUseCase;
+import com.auditflow.api.config.SecurityConfig;
 import com.auditflow.api.config.UploadProperties;
 import com.auditflow.api.domain.eval.EvalRun;
 import com.auditflow.api.domain.eval.EvalScores;
@@ -17,10 +18,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+@Import(SecurityConfig.class)
 @WebMvcTest(controllers = EvalController.class)
 @EnableConfigurationProperties(UploadProperties.class)
 @TestPropertySource(

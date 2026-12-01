@@ -1,7 +1,7 @@
 package com.auditflow.api.adapter.in.web;
 
+import com.auditflow.api.adapter.in.web.tenant.CurrentTenant;
 import com.auditflow.api.application.port.in.AuditUseCase;
-import com.auditflow.api.config.UploadProperties;
 import com.auditflow.api.domain.audit.AuditRecord;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,16 +18,14 @@ import org.springframework.web.bind.annotation.RestController;
 class AuditController {
 
     private final AuditUseCase audit;
-    private final UploadProperties upload;
 
-    AuditController(AuditUseCase audit, UploadProperties upload) {
+    AuditController(AuditUseCase audit) {
         this.audit = audit;
-        this.upload = upload;
     }
 
     @Operation(summary = "Recent AI calls of the tenant, newest first")
     @GetMapping
-    List<AuditRecord> recent(@RequestParam(defaultValue = "50") int limit) {
-        return audit.recent(upload.defaultTenant(), limit);
+    List<AuditRecord> recent(@CurrentTenant String tenantId, @RequestParam(defaultValue = "50") int limit) {
+        return audit.recent(tenantId, limit);
     }
 }

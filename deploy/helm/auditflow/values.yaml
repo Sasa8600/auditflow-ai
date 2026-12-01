@@ -1,0 +1,110 @@
+# Default values. Infra (Kafka, MongoDB, Postgres+pgvector, Redis Stack, Ollama) is external:
+# managed services in the cloud (infra/terraform) or deploy/kind/infra.yaml locally.
+
+image:
+  registry: ghcr.io/sasa8600
+  # Defaults to the chart appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Non-secret settings shared by api-service and ingest-worker (become env vars).
+config:
+  deployEnv: kubernetes
+  logFormat: ecs
+  kafkaBootstrapServers: kafka:9092
+  postgresUrl: jdbc:postgresql://postgres:5432/auditflow
+  redisUri: redis://redis:6379
+  # profile "local" = Ollama, "provider" = OpenAI (ADR 0001)
+  springProfile: local
+  ollama:
+    baseUrl: http://ollama:11434
+    chatModel: qwen3:8b
+    embeddingModel: nomic-embed-text
+    visionModel: qwen2.5vl:7b
+  piiMode: PROVIDER_ONLY
+  cacheEnabled: true
+  tracingSampling: "0.1"
+  otlpEndpoint: ""        # e.g. http://otel-collector.observability:4318; empty = export off
+
+# Secret values. Prefer secrets.existingSecret (External Secrets / Key Vault CSI) in real clusters.
+secrets:
+  existingSecret: ""
+  mongoUri: mongodb://mongo:27017/auditflow
+  postgresUser: auditflow
+  postgresPassword: auditflow
+  openaiApiKey: ""
+
+security:
+  # JWT bearer tokens from Keycloak (ADR 0015); the UI has no login flow yet, so the kind demo keeps it off.
+  enabled: false
+  issuerUri: ""           # e.g. https://keycloak.example.com/realms/auditflow
+
+# Uploaded files are written by api-service and read by ingest-worker: one shared volume.
+storage:
+  mountPath: /data/uploads
+  size: 10Gi
+  accessMode: ReadWriteMany   # Azure Files / EFS; ReadWriteOnce is fine on a single-node kind cluster
+  storageClass: ""
+  existingClaim: ""
+
+apiService:
+  replicas: 2
+  port: 8080
+  resources:
+    requests: { cpu: 250m, memory: 768Mi }
+    limits: { memory: 1536Mi }
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPU: 70
+  pdb:
+    minAvailable: 1
+  extraEnv: []
+
+ingestWorker:
+  replicas: 1
+  port: 8081
+  resources:
+    requests: { cpu: 250m, memory: 768Mi }
+    limits: { memory: 1536Mi }
+  # Scale on CPU; consumers above the partition count stay idle (doc.ingested has 3 partitions).
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 3
+    targetCPU: 70
+  extraEnv: []
+
+web:
+  enabled: true
+  replicas: 2
+  port: 8080
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+ingress:
+  enabled: true
+  className: nginx
+  host: auditflow.local
+  annotations:
+    # SSE: stream chat tokens instead of buffering the response.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "1800"
+    nginx.ingress.kubernetes.io/proxy-body-size: 25m
+  tls: []                 # [{ secretName: auditflow-tls, hosts: [auditflow.example.com] }]
+
+podSecurityContext:
+  runAsNonRoot: true
+  fsGroup: 1000
+  seccompProfile: { type: RuntimeDefault }
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities: { drop: [ALL] }
+
+networkPolicy:
+  enabled: false

@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.auditflow.api.application.ConversationNotFoundException;
 import com.auditflow.api.application.port.in.ChatUseCase;
+import com.auditflow.api.config.SecurityConfig;
 import com.auditflow.api.config.UploadProperties;
 import com.auditflow.api.domain.chat.AgentType;
 import com.auditflow.api.domain.chat.ChatEvent;
@@ -22,12 +23,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import reactor.core.publisher.Flux;
 
+@Import(SecurityConfig.class)
 @WebMvcTest(controllers = ChatController.class)
 @EnableConfigurationProperties(UploadProperties.class)
 @TestPropertySource(

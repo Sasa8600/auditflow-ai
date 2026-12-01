@@ -72,6 +72,44 @@ jobs:
       - name: Build image
         run: docker build -t auditflow-web:${{ github.sha }} .
 
+  helm:
+    name: Helm chart (lint, render, kubeconform)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v4
+      - name: Lint
+        run: |
+          helm lint deploy/helm/auditflow --strict
+          helm lint deploy/helm/auditflow --strict -f deploy/helm/auditflow/values-kind.yaml
+      - name: Validate rendered manifests against the Kubernetes schema
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          SECURED="--set security.enabled=true --set security.issuerUri=https://keycloak.example.com/realms/auditflow --set networkPolicy.enabled=true"
+          for args in "" "-f deploy/helm/auditflow/values-kind.yaml" "$SECURED"; do
+            helm template auditflow deploy/helm/auditflow $args \
+              | ./kubeconform -strict -summary -kubernetes-version 1.33.0
+          done
+          ./kubeconform -strict -summary -kubernetes-version 1.33.0 deploy/kind/infra.yaml
+
+  terraform:
+    name: Terraform (fmt, validate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        stack: [azure, aws]
+    defaults:
+      run:
+        working-directory: infra/terraform/${{ matrix.stack }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+
   images:
     name: Docker images
     needs: build

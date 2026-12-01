@@ -1,8 +1,8 @@
 package com.auditflow.api.adapter.in.web;
 
+import com.auditflow.api.adapter.in.web.tenant.CurrentTenant;
 import com.auditflow.api.application.HybridSearchService;
 import com.auditflow.api.application.port.in.SearchDocumentsUseCase;
-import com.auditflow.api.config.UploadProperties;
 import com.auditflow.api.domain.search.SearchHit;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,18 +25,16 @@ import org.springframework.web.bind.annotation.RestController;
 class SearchController {
 
     private final SearchDocumentsUseCase search;
-    private final UploadProperties upload;
 
-    SearchController(SearchDocumentsUseCase search, UploadProperties upload) {
+    SearchController(SearchDocumentsUseCase search) {
         this.search = search;
-        this.upload = upload;
     }
 
     @Operation(summary = "Hybrid search (pgvector + full-text, Reciprocal Rank Fusion)")
     @PostMapping
-    List<Hit> search(@Valid @RequestBody Request request) {
+    List<Hit> search(@CurrentTenant String tenantId, @Valid @RequestBody Request request) {
         int topK = request.topK() == null ? 5 : request.topK();
-        return search.search(upload.defaultTenant(), request.query(), topK).stream()
+        return search.search(tenantId, request.query(), topK).stream()
                 .map(Hit::from)
                 .toList();
     }

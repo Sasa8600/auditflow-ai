@@ -1,8 +1,8 @@
 package com.auditflow.api.adapter.in.web;
 
+import com.auditflow.api.adapter.in.web.tenant.CurrentTenant;
 import com.auditflow.api.application.ChatService;
 import com.auditflow.api.application.port.in.ChatUseCase;
-import com.auditflow.api.config.UploadProperties;
 import com.auditflow.api.domain.chat.ChatEvent;
 import com.auditflow.api.domain.chat.ChatMessage;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,30 +34,27 @@ import reactor.core.publisher.Flux;
 class ChatController {
 
     private final ChatUseCase chat;
-    private final UploadProperties upload;
 
-    ChatController(ChatUseCase chat, UploadProperties upload) {
+    ChatController(ChatUseCase chat) {
         this.chat = chat;
-        this.upload = upload;
     }
 
     @Operation(summary = "Chat with the agents; streams tokens, tool calls and a final answer with citations")
     @PostMapping(path = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    Flux<ServerSentEvent<Object>> chat(@Valid @RequestBody Request request) {
-        return chat.chat(upload.defaultTenant(), request.conversationId(), request.message())
-                .map(ChatController::toSse);
+    Flux<ServerSentEvent<Object>> chat(@CurrentTenant String tenantId, @Valid @RequestBody Request request) {
+        return chat.chat(tenantId, request.conversationId(), request.message()).map(ChatController::toSse);
     }
 
     @Operation(summary = "Messages of a conversation")
     @GetMapping("/conversations/{id}")
-    List<ChatMessage> history(@PathVariable String id) {
-        return chat.history(upload.defaultTenant(), id);
+    List<ChatMessage> history(@CurrentTenant String tenantId, @PathVariable String id) {
+        return chat.history(tenantId, id);
     }
 
     @Operation(summary = "Delete a conversation and its memory (GDPR)")
     @DeleteMapping("/conversations/{id}")
-    ResponseEntity<Void> delete(@PathVariable String id) {
-        chat.delete(upload.defaultTenant(), id);
+    ResponseEntity<Void> delete(@CurrentTenant String tenantId, @PathVariable String id) {
+        chat.delete(tenantId, id);
         return ResponseEntity.noContent().build();
     }
 

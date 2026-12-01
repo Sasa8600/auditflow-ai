@@ -1,0 +1,10 @@
+apiVersion: v2
+name: auditflow
+description: AuditFlow AI - invoice audit copilot (api-service, ingest-worker, web)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords: [spring-ai, rag, agents, fatturapa]
+home: https://github.com/Sasa8600/auditflow-ai
+sources:
+  - https://github.com/Sasa8600/auditflow-ai

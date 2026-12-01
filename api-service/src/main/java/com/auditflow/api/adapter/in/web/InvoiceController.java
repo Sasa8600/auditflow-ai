@@ -1,7 +1,7 @@
 package com.auditflow.api.adapter.in.web;
 
+import com.auditflow.api.adapter.in.web.tenant.CurrentTenant;
 import com.auditflow.api.application.port.in.QueryInvoicesUseCase;
-import com.auditflow.api.config.UploadProperties;
 import com.auditflow.api.domain.invoice.Finding;
 import com.auditflow.api.domain.invoice.InvoiceFilter;
 import com.auditflow.api.domain.invoice.InvoiceSummary;
@@ -25,45 +25,46 @@ import org.springframework.web.bind.annotation.RestController;
 class InvoiceController {
 
     private final QueryInvoicesUseCase invoices;
-    private final UploadProperties upload;
 
-    InvoiceController(QueryInvoicesUseCase invoices, UploadProperties upload) {
+    InvoiceController(QueryInvoicesUseCase invoices) {
         this.invoices = invoices;
-        this.upload = upload;
     }
 
     @Operation(summary = "List invoices, newest first")
     @GetMapping
     List<InvoiceSummary> list(
+            @CurrentTenant String tenantId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String supplier,
             @RequestParam(required = false) String invoiceNumber,
             @RequestParam(defaultValue = "20") int limit) {
-        return invoices.find(upload.defaultTenant(), new InvoiceFilter(from, to, supplier, invoiceNumber, limit));
+        return invoices.find(tenantId, new InvoiceFilter(from, to, supplier, invoiceNumber, limit));
     }
 
     @Operation(summary = "Compliance findings of an invoice (document id or invoice number)")
     @GetMapping("/{id}/findings")
-    List<Finding> findings(@PathVariable String id) {
-        return invoices.findings(upload.defaultTenant(), id);
+    List<Finding> findings(@CurrentTenant String tenantId, @PathVariable String id) {
+        return invoices.findings(tenantId, id);
     }
 
     @Operation(summary = "Spend per month (default: last 12 months)")
     @GetMapping("/spend/monthly")
     List<SpendBucket> monthly(
+            @CurrentTenant String tenantId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return invoices.spendByMonth(upload.defaultTenant(), from, to);
+        return invoices.spendByMonth(tenantId, from, to);
     }
 
     @Operation(summary = "Top suppliers by gross spend")
     @GetMapping("/spend/suppliers")
     List<SpendBucket> suppliers(
+            @CurrentTenant String tenantId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "5") int limit) {
-        return invoices.topSuppliers(upload.defaultTenant(), from, to, limit);
+        return invoices.topSuppliers(tenantId, from, to, limit);
     }
 
     @Operation(summary = "Check an Italian VAT number (partita IVA) offline")

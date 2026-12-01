@@ -24,6 +24,8 @@ See [docs/architecture.md](docs/architecture.md).
 ![Containers](docs/diagrams/containers.svg)
 
 ## Status
+**P8 (deploy) is in place:** an OAuth2 resource server (Keycloak JWT, roles USER / AUDITOR / ADMIN, tenant only from the token) behind `auditflow.security.enabled`. One Helm chart for api-service, ingest-worker and web, with probes, HPA/PDB, a same-origin ingress and `helm test`. `scripts/kind-up.sh` gives a local cluster. Terraform covers Azure (AKS, ACR, Flexible Server pgvector, Key Vault) and AWS (EKS, ECR, RDS). A tag-driven release pushes images with SBOM + provenance and the chart as an OCI artifact ([ADR 0015](docs/adr/0015-jwt-resource-server-roles-and-tenant-claim.md), [ADR 0016](docs/adr/0016-helm-chart-and-terraform-for-aks-and-eks.md)).
+
 **P7 (Angular UI, EN/IT) is in place:** `web/` is an Angular 22 zoneless, signal-based SPA with upload and live status, streaming chat with the agent/tool trace and linked citations, invoices with findings and monthly spend, and eval scores with the AI audit trail. Every screen switches between English and Italian at runtime. It is served by nginx on the same origin as the API ([ADR 0014](docs/adr/0014-angular-ui-signals-runtime-i18n-same-origin.md)).
 
 ![Chat in Italian](docs/images/ui-chat-it.png)
@@ -47,7 +49,8 @@ See [docs/architecture.md](docs/architecture.md).
 | `api-service` | 8080 | REST API, uploads, hybrid search, RAG answers with citations, routed agents with tools + chat memory (SSE), invoice queries, OpenAPI |
 | `ingest-worker` | 8081 | Kafka consumers: checksum, invoice extraction (FatturaPA / PDF / vision), validation, chunking + embedding into pgvector, retry + DLQ |
 | `web` | 4200 | Angular 22 UI (EN/IT): upload, chat with citations and agent trace, invoices, evals and audit; nginx image |
-| `deploy/` | – | Docker Compose (Kafka KRaft, MongoDB, PostgreSQL + pgvector, Redis), Dockerfile |
+| `deploy/` | – | Docker Compose (Kafka KRaft, MongoDB, PostgreSQL + pgvector, Redis Stack, LGTM, Keycloak), Dockerfile, Helm chart, kind setup |
+| `infra/terraform` | – | Azure (AKS, ACR, PostgreSQL Flexible Server, Key Vault) and AWS (VPC, EKS, ECR, RDS) stacks |
 
 ## Quick start (Mac mini / any machine with Docker)
 Prerequisites: Java 21, Docker ([OrbStack](https://orbstack.dev) recommended on a 16 GB Mac), [Ollama](https://ollama.com) running natively (Metal GPU).
@@ -123,6 +126,13 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker s
 ```
 `application-local.yml` selects Ollama, `application-provider.yml` selects OpenAI. Models are YAML/env only (`OLLAMA_CHAT_MODEL`, `OLLAMA_VISION_MODEL`, `OLLAMA_EMBEDDING_MODEL`, `OPENAI_CHAT_MODEL`, `OPENAI_VISION_MODEL`, `OPENAI_EMBEDDING_MODEL`). Embeddings are 768-dim in both profiles, so the same pgvector table works for both. Low on RAM? `OLLAMA_CHAT_MODEL=qwen3:4b`.
 
+### Kubernetes
+```bash
+scripts/kind-up.sh                       # kind + ingress + infra + chart + helm test → http://localhost:8088
+helm install auditflow oci://ghcr.io/sasa8600/charts/auditflow --version 1.0.0 -f my-values.yaml   # after a release
+```
+Cloud: see [infra/terraform](infra/terraform/README.md). Release: push a `vX.Y.Z` tag.
+
 ### Quality gates (run on every PR)
 | Gate | Tool |
 |---|---|
@@ -131,6 +141,7 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker s
 | Architecture | ArchUnit: domain/application never import Spring, Kafka, Mongo or adapters |
 | Coverage | JaCoCo, ≥ 80 % lines per module; Vitest coverage ≥ 80 % for `web` |
 | Web | Prettier check, Vitest, production build, image build |
+| Deploy | `helm lint --strict` + kubeconform on rendered manifests; `terraform fmt -check` + `validate` (Azure, AWS) |
 | Bugs | SpotBugs |
 | Security | CodeQL, Dependabot |
 
@@ -150,6 +161,7 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker s
 | [P5 code walkthrough](docs/p5-code-walkthrough.md) | Guardrail/audit advisors, semantic cache, MCP server, TOON, interview Q&A |
 | [P6 code walkthrough](docs/p6-code-walkthrough.md) | Golden-set evals, Spring AI evaluators, OpenTelemetry, Grafana, interview Q&A |
 | [P7 code walkthrough](docs/p7-code-walkthrough.md) | Angular signals, httpResource, SSE over HttpClient, runtime EN/IT, nginx, interview Q&A |
+| [P8 code walkthrough](docs/p8-code-walkthrough.md) | JWT roles + tenant claim, Helm chart, kind, Terraform AKS/EKS, release pipeline, interview Q&A |
 
 ## Results
 <!-- fill as milestones land -->
