@@ -125,7 +125,7 @@ services:
 
   keycloak:
     # Identity provider for auditflow.security.enabled=true (dev mode, demo users giulia/marco).
-    image: quay.io/keycloak/keycloak:26.4
+    image: quay.io/keycloak/keycloak:26.8
     container_name: auditflow-keycloak
     profiles: ["auth"]
     command: ["start-dev", "--import-realm"]
