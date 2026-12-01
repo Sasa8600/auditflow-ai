@@ -24,6 +24,10 @@ See [docs/architecture.md](docs/architecture.md).
 ![Containers](docs/diagrams/containers.svg)
 
 ## Status
+**P7 (Angular UI, EN/IT) is in place:** `web/` is an Angular 22 zoneless, signal-based SPA with upload and live status, streaming chat with the agent/tool trace and linked citations, invoices with findings and monthly spend, and eval scores with the AI audit trail. Every screen switches between English and Italian at runtime. It is served by nginx on the same origin as the API ([ADR 0014](docs/adr/0014-angular-ui-signals-runtime-i18n-same-origin.md)).
+
+![Chat in Italian](docs/images/ui-chat-it.png)
+
 **P6 (evals + observability) is in place:** a 13-case EN/IT golden set over sample FatturaPA invoices is scored by `POST /api/v1/evals/run` (routing accuracy, fact recall, citation rate, p50/p95 latency, plus optional Spring AI `RelevancyEvaluator` / `FactCheckingEvaluator` as judge). Runs are stored in MongoDB and exported as gauges. A live run against Ollama is in the `evals.yml` workflow. Traces and metrics go out over OTLP (`spring-boot-starter-opentelemetry`, Kafka observation on), with a Grafana LGTM container and an AuditFlow dashboard under the compose profile `observability` ([ADR 0013](docs/adr/0013-golden-set-evals-and-otel-observability.md)).
 
 **P5 (MCP, guardrails, cache, TOON) is in place:** every `ChatClient` gets an audit advisor, Spring AI's `SafeGuardAdvisor` (prompt-injection phrases) and a PII redaction advisor (e-mail, IBAN, card, codice fiscale, phone; on by default for hosted models). Every model call becomes an `ai.audit.events` record (tokens, latency, model, outcome, no prompt text) stored in MongoDB and served at `GET /api/v1/audit`. `/ask` answers are cached semantically in Redis Stack, per tenant and data version. Read-only invoice tools and prompts are exposed as an **MCP server** on `/mcp`. Agent tool results are sent to the model as **TOON** (41% fewer tokens than JSON on 20 invoices) ([ADR 0011](docs/adr/0011-guardrail-and-audit-advisors-and-mcp-server.md), [ADR 0012](docs/adr/0012-semantic-answer-cache-behind-a-port.md)).
@@ -42,6 +46,7 @@ See [docs/architecture.md](docs/architecture.md).
 | `common` | – | Kafka event envelope + versioned payloads (`DocIngestedV1`, `DocExtractedV1`, `DocChunkedV1`, `DocFailedV1`), Flyway migrations for Postgres |
 | `api-service` | 8080 | REST API, uploads, hybrid search, RAG answers with citations, routed agents with tools + chat memory (SSE), invoice queries, OpenAPI |
 | `ingest-worker` | 8081 | Kafka consumers: checksum, invoice extraction (FatturaPA / PDF / vision), validation, chunking + embedding into pgvector, retry + DLQ |
+| `web` | 4200 | Angular 22 UI (EN/IT): upload, chat with citations and agent trace, invoices, evals and audit; nginx image |
 | `deploy/` | – | Docker Compose (Kafka KRaft, MongoDB, PostgreSQL + pgvector, Redis), Dockerfile |
 
 ## Quick start (Mac mini / any machine with Docker)
@@ -68,6 +73,7 @@ LOG_FORMAT= ./mvnw -pl ingest-worker spring-boot:run
 ```
 
 ### Try it
+UI: `cd web && npm ci && npm start`, then open http://localhost:4200 (or `docker compose -f deploy/docker-compose.yml --profile ui up -d --build web`).
 ```bash
 # Upload a FatturaPA XML (202 Accepted + Location header)
 curl -i -X POST localhost:8080/api/v1/documents \
@@ -123,7 +129,8 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker s
 | Formatting | Spotless (palantir-java-format) – fix with `./mvnw spotless:apply` |
 | Style | Checkstyle (`config/checkstyle`) |
 | Architecture | ArchUnit: domain/application never import Spring, Kafka, Mongo or adapters |
-| Coverage | JaCoCo, ≥ 80 % lines per module |
+| Coverage | JaCoCo, ≥ 80 % lines per module; Vitest coverage ≥ 80 % for `web` |
+| Web | Prettier check, Vitest, production build, image build |
 | Bugs | SpotBugs |
 | Security | CodeQL, Dependabot |
 
@@ -142,6 +149,7 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker s
 | [P4 code walkthrough](docs/p4-code-walkthrough.md) | Router, agents, `@Tool`s, chat memory, SSE, interview Q&A |
 | [P5 code walkthrough](docs/p5-code-walkthrough.md) | Guardrail/audit advisors, semantic cache, MCP server, TOON, interview Q&A |
 | [P6 code walkthrough](docs/p6-code-walkthrough.md) | Golden-set evals, Spring AI evaluators, OpenTelemetry, Grafana, interview Q&A |
+| [P7 code walkthrough](docs/p7-code-walkthrough.md) | Angular signals, httpResource, SSE over HttpClient, runtime EN/IT, nginx, interview Q&A |
 
 ## Results
 <!-- fill as milestones land -->

@@ -8,6 +8,6 @@
 | **P4** Agents + tools ✅ | Router, 3 agents, `@Tool`s, chat memory, SSE streaming ([walkthrough](p4-code-walkthrough.md)) | `v0.4.0` |
 | **P5** MCP, guardrails, cache ✅ | MCP server, PII redaction + SafeGuard + audit advisors, Redis semantic answer cache, TOON tool results ([walkthrough](p5-code-walkthrough.md), [ADR 0011](adr/0011-guardrail-and-audit-advisors-and-mcp-server.md), [ADR 0012](adr/0012-semantic-answer-cache-behind-a-port.md)) | `v0.5.0` |
 | **P6** Evals + observability ✅ | Golden set, Spring AI evaluators, live-eval workflow, OTel traces + metrics, Grafana dashboard ([walkthrough](p6-code-walkthrough.md), [ADR 0013](adr/0013-golden-set-evals-and-otel-observability.md)) | `v0.6.0` |
-| **P7** Angular UI | Upload, chat with citations, agent trace, eval view (EN/IT) | `v0.7.0` |
+| **P7** Angular UI ✅ | Upload, chat with citations, agent trace, invoices, eval + audit view (EN/IT) ([walkthrough](p7-code-walkthrough.md), [ADR 0014](adr/0014-angular-ui-signals-runtime-i18n-same-origin.md)) | `v0.7.0` |
 | **P8** Deploy | Helm + kind, Terraform (AKS/EKS), release pipeline | `v1.0.0` |
 | Optional | Payments ledger module, LoRA fine-tune, voice | – |
