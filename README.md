@@ -97,6 +97,7 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl api-service spr
 | [Events](docs/events.md) | Kafka topics and schemas |
 | [API](docs/api.md) | REST, SSE, MCP tools |
 | [Roadmap](docs/roadmap.md) | Phases P1–P8 |
+| [P1 code walkthrough](docs/p1-code-walkthrough.md) | Request flow, patterns, tests, interview Q&A |
 
 ## Results
 <!-- fill as milestones land -->
