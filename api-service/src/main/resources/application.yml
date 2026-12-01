@@ -26,6 +26,13 @@ spring:
         delivery.timeout.ms: 10000
         request.timeout.ms: 5000
   ai:
+    # Fail fast: a local model that is down should not hold a request for minutes (Spring AI default is 10 attempts).
+    retry:
+      max-attempts: 2
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 5s
     model:
       # Exactly one chat and one embedding implementation is active. Overridden by the 'provider' profile.
       chat: ollama
