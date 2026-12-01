@@ -9,5 +9,5 @@
 | **P5** MCP, guardrails, cache ✅ | MCP server, PII redaction + SafeGuard + audit advisors, Redis semantic answer cache, TOON tool results ([walkthrough](p5-code-walkthrough.md), [ADR 0011](adr/0011-guardrail-and-audit-advisors-and-mcp-server.md), [ADR 0012](adr/0012-semantic-answer-cache-behind-a-port.md)) | `v0.5.0` |
 | **P6** Evals + observability ✅ | Golden set, Spring AI evaluators, live-eval workflow, OTel traces + metrics, Grafana dashboard ([walkthrough](p6-code-walkthrough.md), [ADR 0013](adr/0013-golden-set-evals-and-otel-observability.md)) | `v0.6.0` |
 | **P7** Angular UI ✅ | Upload, chat with citations, agent trace, invoices, eval + audit view (EN/IT) ([walkthrough](p7-code-walkthrough.md), [ADR 0014](adr/0014-angular-ui-signals-runtime-i18n-same-origin.md)) | `v0.7.0` |
-| **P8** Deploy | Helm + kind, Terraform (AKS/EKS), release pipeline | `v1.0.0` |
+| **P8** Deploy ✅ | Helm + kind, Terraform (AKS/EKS), release pipeline, OAuth2 roles + tenant claim ([walkthrough](p8-code-walkthrough.md), [ADR 0015](adr/0015-jwt-resource-server-roles-and-tenant-claim.md), [ADR 0016](adr/0016-helm-chart-and-terraform-for-aks-and-eks.md)) | `v1.0.0` |
 | Optional | Payments ledger module, LoRA fine-tune, voice | – |

@@ -277,9 +277,21 @@ flowchart TB
 Ollama runs **natively** (not in Docker) to use the Apple GPU. Containers reach it via `host.docker.internal:11434`; the port is never published to the network.
 
 ### 7.2 Kubernetes (demo / cloud)
-- Helm chart per service + umbrella chart; `kind` on the Mac mini for demos.
-- Terraform modules for Azure AKS (or AWS EKS) + managed Postgres + Event Hubs/MSK (optional, cost-controlled).
-- Hosted provider profile in cloud (no GPU needed).
+```mermaid
+flowchart LR
+    user["Browser / MCP client"] --> ing["Ingress (nginx)<br/>/ → web · /api, /mcp → api-service"]
+    ing --> web["web (nginx + SPA) ×2"]
+    ing --> api["api-service ×2–6 (HPA, PDB)"]
+    api -->|Kafka| wk["ingest-worker ×1–3"]
+    api & wk --> pvc[("uploads PVC (RWX)")]
+    api & wk --> pg[("PostgreSQL + pgvector<br/>Flexible Server / RDS")]
+    api & wk --> infra["Kafka · MongoDB · Redis Stack<br/>(in-cluster for the demo)"]
+    api & wk --> llm["Hosted model (provider profile)<br/>or host Ollama on kind"]
+    kc["Keycloak"] -. JWT .-> api
+```
+- One Helm chart (`deploy/helm/auditflow`) for the three workloads; `values-kind.yaml` + `deploy/kind` for local, `scripts/kind-up.sh` does it all (ADR 0016).
+- Terraform for Azure (AKS, ACR, Flexible Server, Key Vault) and AWS (VPC, EKS, ECR, RDS) in `infra/terraform`, EU regions by default.
+- Release: tag `vX.Y.Z` → GHCR images with SBOM + provenance, chart as OCI artifact, GitHub release.
 
 ---
 
@@ -287,7 +299,7 @@ Ollama runs **natively** (not in Docker) to use the Apple GPU. Containers reach 
 
 | Concern | Approach |
 |---|---|
-| **Security** | Planned for P8: OAuth2 resource server (Keycloak JWT), roles `USER`, `AUDITOR`, `ADMIN`, tenant id from a token claim. Until then the tenant is configuration-based and ports stay on 127.0.0.1 |
+| **Security** | OAuth2 resource server (Keycloak JWT) behind `auditflow.security.enabled`; roles `USER`, `AUDITOR`, `ADMIN`; tenant only from the `tenant_id` claim when authenticated (ADR 0015). Locally off, ports on 127.0.0.1. Pods non-root, seccomp, dropped capabilities, optional NetworkPolicies |
 | **PII / GDPR** | Redaction advisor (IBAN, card, personal codice fiscale, email, phone; partita IVA kept) last in the advisor chain, on by default for hosted models (ADR 0011); `SafeGuardAdvisor` for injection phrases; audit trail with prompt hashes only, 30-day TTL; conversation delete endpoint |
 | **Resilience** | Resilience4j around LLM calls: timeout, retry, circuit breaker; fallback to smaller model (`qwen3:4b`) |
 | **Idempotency** | `Idempotency-Key` header on upload; consumers dedupe by `(documentId, step)` |

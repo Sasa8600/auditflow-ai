@@ -18,5 +18,7 @@ Format: [MADR](https://adr.github.io/madr/)-style. One decision per file, never 
 | [0012](0012-semantic-answer-cache-behind-a-port.md) | Semantic answer cache behind an application port (supersedes 0007) | Accepted |
 | [0013](0013-golden-set-evals-and-otel-observability.md) | Golden-set evals in the app, OpenTelemetry for traces and metrics | Accepted |
 | [0014](0014-angular-ui-signals-runtime-i18n-same-origin.md) | Angular UI: zoneless signals, runtime EN/IT switch, same-origin nginx proxy | Accepted |
+| [0015](0015-jwt-resource-server-roles-and-tenant-claim.md) | JWT resource server: Keycloak roles, tenant only from the token, off by default | Accepted |
+| [0016](0016-helm-chart-and-terraform-for-aks-and-eks.md) | One Helm chart, kind for local Kubernetes, Terraform for AKS and EKS | Accepted |
 
 New ADR: copy `template.md`, next number, open a PR.

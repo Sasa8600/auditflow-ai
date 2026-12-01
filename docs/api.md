@@ -1,6 +1,6 @@
 # REST API (v1)
 
-Base path `/api/v1`. Auth: Bearer JWT (Keycloak). Errors: `application/problem+json` (RFC 9457). OpenAPI at `/v3/api-docs`, UI at `/swagger-ui.html`.
+Base path `/api/v1`. Auth: Bearer JWT (Keycloak) when `auditflow.security.enabled=true` (ADR 0015); the tenant comes from the `tenant_id` claim. With security off (local default) everything is open and `X-Tenant-Id` or the default tenant is used. Errors: `application/problem+json` (RFC 9457). OpenAPI at `/v3/api-docs`, UI at `/swagger-ui.html`.
 
 | Method | Path | Description | Role |
 |---|---|---|---|
