@@ -5,7 +5,7 @@ metadata:
   name: {{ include "auditflow.fullname" . }}-web
   labels:
     {{- include "auditflow.labels" . | nindent 4 }}
-    {{- include "auditflow.selector" (dict "ctx" . "component" "web") | nindent 4 }}
+    app.kubernetes.io/name: web
 spec:
   replicas: {{ .Values.web.replicas }}
   selector:
@@ -15,7 +15,7 @@ spec:
     metadata:
       labels:
         {{- include "auditflow.labels" . | nindent 8 }}
-        {{- include "auditflow.selector" (dict "ctx" . "component" "web") | nindent 8 }}
+        app.kubernetes.io/name: web
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}

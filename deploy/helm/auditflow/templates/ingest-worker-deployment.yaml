@@ -5,7 +5,7 @@ metadata:
   name: {{ include "auditflow.fullname" . }}-ingest-worker
   labels:
     {{- include "auditflow.labels" . | nindent 4 }}
-    {{- include "auditflow.selector" (dict "ctx" . "component" "ingest-worker") | nindent 4 }}
+    app.kubernetes.io/name: ingest-worker
 spec:
   {{- if not $c.autoscaling.enabled }}
   replicas: {{ $c.replicas }}
@@ -19,7 +19,7 @@ spec:
     metadata:
       labels:
         {{- include "auditflow.labels" . | nindent 8 }}
-        {{- include "auditflow.selector" (dict "ctx" . "component" "ingest-worker") | nindent 8 }}
+        app.kubernetes.io/name: ingest-worker
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:

@@ -5,7 +5,7 @@ metadata:
   name: {{ include "auditflow.fullname" . }}-api-service
   labels:
     {{- include "auditflow.labels" . | nindent 4 }}
-    {{- include "auditflow.selector" (dict "ctx" . "component" "api-service") | nindent 4 }}
+    app.kubernetes.io/name: api-service
 spec:
   {{- if not $c.autoscaling.enabled }}
   replicas: {{ $c.replicas }}
@@ -19,7 +19,7 @@ spec:
     metadata:
       labels:
         {{- include "auditflow.labels" . | nindent 8 }}
-        {{- include "auditflow.selector" (dict "ctx" . "component" "api-service") | nindent 8 }}
+        app.kubernetes.io/name: api-service
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
