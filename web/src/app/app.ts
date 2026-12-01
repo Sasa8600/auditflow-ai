@@ -41,5 +41,5 @@ interface NavItem {
 })
 export class App {
   protected readonly i18n = inject(I18n);
-  protected readonly nav: NavItem[] = [];
+  protected readonly nav: NavItem[] = [{ path: '/documents', label: 'nav.upload' }];
 }
