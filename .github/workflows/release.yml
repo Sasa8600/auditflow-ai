@@ -1,0 +1,125 @@
+name: Release
+
+# Tag vX.Y.Z → verified build, multi-module images with SBOM + provenance on GHCR,
+# Helm chart as an OCI artifact, GitHub release with generated notes.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Set version from tag
+        run: ./mvnw -B -ntp versions:set -DnewVersion="${GITHUB_REF_NAME#v}" -DgenerateBackupPoms=false
+      - run: ./mvnw -B -ntp verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jars
+          path: "*/target/*.jar"
+          retention-days: 3
+
+  images:
+    name: Image ${{ matrix.module }}
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        module: [api-service, ingest-worker, web]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        if: matrix.module != 'web'
+        with:
+          name: jars
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/auditflow-${{ matrix.module }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.module == 'web' && 'web' || '.' }}
+          file: ${{ matrix.module == 'web' && 'web/Dockerfile' || 'deploy/docker/Dockerfile' }}
+          build-args: MODULE=${{ matrix.module }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/auditflow-${{ matrix.module }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  chart:
+    name: Helm chart
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v4
+      - name: Package and push to GHCR (OCI)
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          helm package deploy/helm/auditflow --version "$VERSION" --app-version "$VERSION" -d dist
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm push "dist/auditflow-${VERSION}.tgz" "oci://ghcr.io/${OWNER}/charts"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chart
+          path: dist/*.tgz
+
+  github-release:
+    name: GitHub release
+    needs: chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: chart
+          path: dist
+      - name: Create release with generated notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          cat > notes.md <<NOTES
+          Install: \`helm install auditflow oci://ghcr.io/${OWNER}/charts/auditflow --version ${GITHUB_REF_NAME#v}\`
+          Images: \`ghcr.io/${OWNER}/auditflow-{api-service,ingest-worker,web}:${GITHUB_REF_NAME#v}\` (SBOM + provenance attached)
+          NOTES
+          gh release create "$GITHUB_REF_NAME" dist/*.tgz --title "AuditFlow AI $GITHUB_REF_NAME" \
+            --notes-file notes.md --generate-notes --verify-tag
