@@ -41,7 +41,7 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule LLM_ONLY_THROUGH_ADAPTER = noClasses()
             .that()
-            .resideOutsideOfPackages("..adapter.out.llm..", "..adapter.out.vector..")
+            .resideOutsideOfPackages("..adapter.out.llm..", "..adapter.out.vector..", "..adapter.in.mcp..")
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage("org.springframework.ai..");

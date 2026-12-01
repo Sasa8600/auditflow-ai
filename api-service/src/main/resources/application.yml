@@ -39,6 +39,16 @@ spring:
         delivery.timeout.ms: 10000
         request.timeout.ms: 5000
   ai:
+    mcp:
+      server:
+        # MCP over Streamable HTTP at /mcp; tools, prompts from @McpTool / @McpPrompt beans (ADR 0011).
+        name: auditflow-mcp
+        version: 0.5.0
+        type: SYNC
+        protocol: STREAMABLE
+        instructions: >-
+          AuditFlow AI: read-only access to extracted Italian e-invoices (FatturaPA), spend analytics,
+          VAT number checks and hybrid search over uploaded documents.
     # Fail fast: a local model that is down should not hold a request for minutes (Spring AI default is 10 attempts).
     retry:
       max-attempts: 2
@@ -95,6 +105,9 @@ auditflow:
     similarity-threshold: 0.95
     ttl: 24h
     group-id: api-service-cache
+  mcp:
+    # MCP calls carry no identity yet: the server answers for this tenant only (OAuth2 is planned).
+    tenant: ${AUDITFLOW_MCP_TENANT:t-001}
   audit:
     group-id: api-service-audit
     # Mongo TTL on ai_audit_events.occurredAt (GDPR storage limitation).
