@@ -39,7 +39,7 @@ services:
     restart: unless-stopped
 
   mongo:
-    image: mongo:8.0
+    image: mongo:9.0
     container_name: auditflow-mongo
     command: ["--wiredTigerCacheSizeGB", "0.5"]
     ports:
