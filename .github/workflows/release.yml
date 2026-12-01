@@ -47,7 +47,7 @@ jobs:
         module: [api-service, ingest-worker, web]
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         if: matrix.module != 'web'
         with:
           name: jars
@@ -108,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: chart
           path: dist
