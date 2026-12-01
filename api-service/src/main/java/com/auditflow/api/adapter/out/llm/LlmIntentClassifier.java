@@ -1,5 +1,6 @@
 package com.auditflow.api.adapter.out.llm;
 
+import com.auditflow.api.adapter.out.llm.audit.AuditAdvisor;
 import com.auditflow.api.application.port.out.IntentClassifier;
 import com.auditflow.api.domain.chat.AgentType;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
@@ -24,7 +25,12 @@ class LlmIntentClassifier implements IntentClassifier {
 
     @Override
     public AgentType classify(String message) {
-        RouteDecision decision = chatClient.prompt().user(message).call().entity(RouteDecision.class);
+        RouteDecision decision = chatClient
+                .prompt()
+                .user(message)
+                .advisors(a -> a.param(AuditAdvisor.OPERATION, "router"))
+                .call()
+                .entity(RouteDecision.class);
         return decision == null ? null : decision.agent();
     }
 

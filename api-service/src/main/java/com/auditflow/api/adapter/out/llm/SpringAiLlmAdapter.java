@@ -1,5 +1,6 @@
 package com.auditflow.api.adapter.out.llm;
 
+import com.auditflow.api.adapter.out.llm.audit.AuditAdvisor;
 import com.auditflow.api.application.port.out.LlmPort;
 import com.auditflow.api.application.port.out.LlmReply;
 import com.auditflow.api.application.port.out.LlmUnavailableException;
@@ -33,6 +34,7 @@ class SpringAiLlmAdapter implements LlmPort {
                     .prompt()
                     .system(systemPrompt)
                     .user(userMessage)
+                    .advisors(a -> a.param(AuditAdvisor.OPERATION, "assistant"))
                     .call()
                     .chatResponse();
         } catch (RuntimeException e) {

@@ -1,12 +1,14 @@
 package com.auditflow.api.config;
 
 import com.auditflow.api.application.AssistantService;
+import com.auditflow.api.application.AuditService;
 import com.auditflow.api.application.ChatService;
 import com.auditflow.api.application.DocumentService;
 import com.auditflow.api.application.HybridSearchService;
 import com.auditflow.api.application.InvoiceQueryService;
 import com.auditflow.api.application.QuestionAnsweringService;
 import com.auditflow.api.application.port.out.AgentRuntime;
+import com.auditflow.api.application.port.out.AuditLog;
 import com.auditflow.api.application.port.out.ChatHistory;
 import com.auditflow.api.application.port.out.ConversationStore;
 import com.auditflow.api.application.port.out.DocumentEventPublisher;
@@ -68,6 +70,11 @@ class ApplicationConfig {
     @Bean
     QuestionAnsweringService questionAnsweringService(GroundedAnswerPort rag) {
         return new QuestionAnsweringService(rag);
+    }
+
+    @Bean
+    AuditService auditService(AuditLog log) {
+        return new AuditService(log);
     }
 
     @Bean

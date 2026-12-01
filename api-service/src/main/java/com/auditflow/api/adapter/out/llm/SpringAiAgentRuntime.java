@@ -1,5 +1,6 @@
 package com.auditflow.api.adapter.out.llm;
 
+import com.auditflow.api.adapter.out.llm.audit.AuditAdvisor;
 import com.auditflow.api.adapter.out.llm.tools.ComplianceTools;
 import com.auditflow.api.adapter.out.llm.tools.InvoiceLookupTools;
 import com.auditflow.api.adapter.out.llm.tools.SpendTools;
@@ -94,7 +95,9 @@ class SpringAiAgentRuntime implements AgentRuntime {
                 .user(message)
                 .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId)
                         .param(HybridDocumentRetriever.TENANT_ID, tenantId)
-                        .param(ChatTrace.KEY, trace))
+                        .param(ChatTrace.KEY, trace)
+                        .param(AuditAdvisor.OPERATION, "chat")
+                        .param(AuditAdvisor.AGENT, agent.name()))
                 .toolContext(Map.of(ToolSupport.TENANT_ID, tenantId, ToolSupport.LISTENER, trace))
                 .stream()
                 .content()

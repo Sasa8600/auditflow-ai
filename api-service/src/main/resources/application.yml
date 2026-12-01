@@ -26,6 +26,12 @@ spring:
     locations: classpath:db/migration
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      # Only the audit sink consumes in this service.
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
     producer:
       acks: all
       properties:
@@ -81,6 +87,10 @@ auditflow:
     top-k: 5
     rewrite-query: false
     snippet-chars: 240
+  audit:
+    group-id: api-service-audit
+    # Mongo TTL on ai_audit_events.occurredAt (GDPR storage limitation).
+    retention: 30d
   guardrails:
     # OFF | PROVIDER_ONLY | ALWAYS. PROVIDER_ONLY: local Ollama sees raw text, a hosted model never sees
     # e-mails, IBANs, cards, personal codici fiscali or phone numbers (ADR 0011).

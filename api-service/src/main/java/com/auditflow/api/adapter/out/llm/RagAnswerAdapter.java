@@ -1,5 +1,6 @@
 package com.auditflow.api.adapter.out.llm;
 
+import com.auditflow.api.adapter.out.llm.audit.AuditAdvisor;
 import com.auditflow.api.application.port.out.GroundedAnswerPort;
 import com.auditflow.api.application.port.out.LlmUnavailableException;
 import com.auditflow.api.domain.search.GroundedAnswer;
@@ -39,7 +40,8 @@ class RagAnswerAdapter implements GroundedAnswerPort {
             response = chatClient
                     .prompt()
                     .user(question)
-                    .advisors(a -> a.param(HybridDocumentRetriever.TENANT_ID, tenantId))
+                    .advisors(a ->
+                            a.param(HybridDocumentRetriever.TENANT_ID, tenantId).param(AuditAdvisor.OPERATION, "ask"))
                     .call()
                     .chatResponse();
         } catch (RuntimeException e) {
