@@ -24,14 +24,16 @@ See [docs/architecture.md](docs/architecture.md).
 ![Containers](docs/diagrams/containers.svg)
 
 ## Status
-**P1 (skeleton + ingestion) is in place:** upload → MongoDB → Kafka `doc.ingested` → `ingest-worker` (checksum validation, idempotency, retries, DLQ `doc.failed`), plus a ChatClient hello endpoint that runs on Ollama or a hosted provider by profile. See the [roadmap](docs/roadmap.md).
+**P2 (extraction) is in place:** the worker turns FatturaPA XML (deterministic parser), digital PDFs (text + LLM structured output) and photos/scanned PDFs (vision LLM) into invoices, validates them (totals, Italian VAT rates, partita IVA / codice fiscale check digits), stores `invoices` + `compliance_findings` in MongoDB and publishes `doc.extracted` ([ADR 0008](docs/adr/0008-deterministic-parsing-first-llm-extraction-fallback.md)).
+
+**P1 (skeleton + ingestion):** upload → MongoDB → Kafka `doc.ingested` → `ingest-worker` (checksum validation, idempotency, retries, DLQ `doc.failed`), plus a ChatClient hello endpoint that runs on Ollama or a hosted provider by profile. See the [roadmap](docs/roadmap.md).
 
 ## Modules
 | Module | Port | What it does |
 |---|---|---|
-| `common` | – | Kafka event envelope + versioned payloads (`DocIngestedV1`, `DocFailedV1`) |
+| `common` | – | Kafka event envelope + versioned payloads (`DocIngestedV1`, `DocExtractedV1`, `DocFailedV1`) |
 | `api-service` | 8080 | REST API, uploads, Spring AI `ChatClient`, OpenAPI |
-| `ingest-worker` | 8081 | Kafka consumers, validation, retry + DLQ |
+| `ingest-worker` | 8081 | Kafka consumers: checksum, invoice extraction (FatturaPA / PDF / vision), validation, retry + DLQ |
 | `deploy/` | – | Docker Compose (Kafka KRaft, MongoDB, PostgreSQL + pgvector, Redis), Dockerfile |
 
 ## Quick start (Mac mini / any machine with Docker)
@@ -40,6 +42,7 @@ Prerequisites: Java 21, Docker ([OrbStack](https://orbstack.dev) recommended on 
 ```bash
 # 1. Models (once)
 ollama pull qwen3:8b && ollama pull nomic-embed-text
+ollama pull qwen2.5vl:7b                   # vision model for photos / scanned PDFs (P2)
 lsof -nP -iTCP:11434 -sTCP:LISTEN          # must show 127.0.0.1:11434 only
 
 # 2. Infrastructure (Kafka, MongoDB, Postgres+pgvector, Redis; ports bound to 127.0.0.1)
@@ -63,8 +66,16 @@ curl -i -X POST localhost:8080/api/v1/documents \
   -H 'Idempotency-Key: demo-1' \
   -F 'file=@invoice.xml;type=application/xml'
 
-# Status: RECEIVED → VALIDATED (set by ingest-worker after the checksum check)
+# Status: RECEIVED → VALIDATED (checksum) → EXTRACTED (invoice stored)
 curl localhost:8080/api/v1/documents/<documentId>
+
+# PDF or photo of a bill: extracted by the local LLM (structured output / vision)
+curl -i -X POST localhost:8080/api/v1/documents -F 'file=@bill.pdf;type=application/pdf'
+curl -i -X POST localhost:8080/api/v1/documents -F 'file=@receipt.jpg;type=image/jpeg'
+
+# Extracted invoice and findings (MongoDB, until the /invoices API lands)
+docker exec -it auditflow-mongo mongosh auditflow --eval 'db.invoices.find().sort({updatedAt:-1}).limit(1)'
+docker exec -it auditflow-mongo mongosh auditflow --eval 'db.compliance_findings.find()'
 
 # Same Idempotency-Key or same content again → same documentId, "duplicate": true
 
@@ -75,8 +86,9 @@ curl 'localhost:8080/api/v1/assistant/hello?message=Ciao,%20chi%20sei?'
 ### Switch to a hosted provider (no code change)
 ```bash
 SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl api-service spring-boot:run
+SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl ingest-worker spring-boot:run
 ```
-`application-local.yml` selects Ollama, `application-provider.yml` selects OpenAI. Models are YAML/env only (`OLLAMA_CHAT_MODEL`, `OPENAI_CHAT_MODEL`). Low on RAM? `OLLAMA_CHAT_MODEL=qwen3:4b`.
+`application-local.yml` selects Ollama, `application-provider.yml` selects OpenAI. Models are YAML/env only (`OLLAMA_CHAT_MODEL`, `OLLAMA_VISION_MODEL`, `OPENAI_CHAT_MODEL`, `OPENAI_VISION_MODEL`). Low on RAM? `OLLAMA_CHAT_MODEL=qwen3:4b`.
 
 ### Quality gates (run on every PR)
 | Gate | Tool |
@@ -98,6 +110,7 @@ SPRING_PROFILES_ACTIVE=provider OPENAI_API_KEY=sk-... ./mvnw -pl api-service spr
 | [API](docs/api.md) | REST, SSE, MCP tools |
 | [Roadmap](docs/roadmap.md) | Phases P1–P8 |
 | [P1 code walkthrough](docs/p1-code-walkthrough.md) | Request flow, patterns, tests, interview Q&A |
+| [P2 code walkthrough](docs/p2-code-walkthrough.md) | Extraction flow, Spring AI structured output + vision, validation, interview Q&A |
 
 ## Results
 <!-- fill as milestones land -->

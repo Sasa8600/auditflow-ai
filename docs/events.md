@@ -27,13 +27,14 @@
 { "documentId": "…", "contentType": "application/pdf", "sha256": "…", "storagePath": "…" }
 
 // doc.extracted
-{ "documentId": "…", "invoiceId": "…", "source": "LLM_PDF", "confidence": 0.91, "findings": 2 }
+{ "documentId": "…", "invoiceId": "…", "source": "LLM_PDF", "confidence": 0.91, "findings": 2, "highFindings": 1 }
 
 // doc.chunked
 { "documentId": "…", "chunks": 14, "embeddingModel": "nomic-embed-text", "dimensions": 768 }
 
 // doc.failed
-{ "documentId": "…", "step": "EXTRACT", "attempts": 3, "errorType": "LlmTimeout", "message": "…" }
+{ "documentId": "…", "step": "EXTRACT", "attempts": 3, "errorType": "ExtractionUnavailableException", "message": "…",
+  "sourceTopic": "doc.ingested", "sourcePartition": 0, "sourceOffset": 42 }
 
 // ai.audit.events
 { "conversationId": "…", "agent": "SpendAnalyst", "model": "qwen3:8b", "provider": "ollama",

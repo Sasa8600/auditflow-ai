@@ -23,7 +23,7 @@ erDiagram
         string idempotencyKey
     }
     INVOICE {
-        string _id
+        string _id "= documentId (one invoice per document)"
         string documentId
         string tenantId
         string invoiceNumber
@@ -40,9 +40,12 @@ erDiagram
         double extractionConfidence
     }
     COMPLIANCE_FINDING {
-        string _id
+        string _id "documentId:index"
+        string tenantId
         string documentId
-        string ruleId "e.g. VAT_RATE_MISMATCH"
+        string invoiceId
+        string ruleId "e.g. VAT_TOTAL_MISMATCH"
+        string field "e.g. totalVat"
         string severity "INFO|WARN|HIGH"
         string explanation
         array citations
@@ -83,7 +86,7 @@ erDiagram
     }
 ```
 
-Indexes: `documents {tenantId, sha256}` unique · `documents {tenantId, idempotencyKey}` unique (partial, only when present) · `invoices {tenantId, issueDate}` · `invoices {tenantId, supplier.vatNumber}` · `ai_audit_events` TTL none (append-only, capped by retention job) · `processing_steps._id` = idempotency key.
+Amounts are stored as `Decimal128`. Indexes: `documents {tenantId, sha256}` unique · `documents {tenantId, idempotencyKey}` unique (partial, only when present) · `invoices {tenantId, issueDate}` · `invoices {tenantId, supplier.vatNumber}` · `compliance_findings {documentId}` · `ai_audit_events` TTL none (append-only, capped by retention job) · `processing_steps._id` = idempotency key.
 
 Migrations: **Mongock**. Validation: MongoDB JSON Schema on `invoices`.
 
