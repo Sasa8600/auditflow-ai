@@ -9,61 +9,70 @@ erDiagram
         string _id "UUID"
         string tenantId
         string fileName
-        string contentType "xml|pdf|image"
+        string contentType "MIME: application/xml, application/pdf, image/jpeg|png"
+        long sizeBytes
         string sha256 "dedupe"
         string storagePath
-        string status "RECEIVED|EXTRACTED|INDEXED|FAILED"
-        string docType "INVOICE|CONTRACT|POLICY"
-        date createdAt
+        string status "RECEIVED|VALIDATED|EXTRACTED|INDEXED|FAILED"
         string idempotencyKey
+        date createdAt
+        date updatedAt
     }
     INVOICE {
-        string _id
+        string _id "= documentId (one invoice per document)"
         string documentId
         string tenantId
         string invoiceNumber
         date issueDate
         object supplier "name, vatNumber(P.IVA), taxCode(CF), country"
         object customer
-        array lines "description, qty, unitPrice, vatRate"
+        string documentType "FatturaPA TipoDocumento, e.g. TD01"
+        array lines "lineNumber, description, quantity, unitPrice, vatRate, netAmount"
         decimal totalNet
         decimal totalVat
         decimal totalGross
         string currency
-        string category
         string source "FATTURAPA_XML|LLM_PDF|LLM_VISION"
         double extractionConfidence
+        date createdAt
+        date updatedAt
     }
     COMPLIANCE_FINDING {
-        string _id
+        string _id "documentId:index"
+        string tenantId
         string documentId
-        string ruleId "e.g. VAT_RATE_MISMATCH"
+        string invoiceId
+        string ruleId "e.g. VAT_TOTAL_MISMATCH"
+        string field "e.g. totalVat"
         string severity "INFO|WARN|HIGH"
         string explanation
         array citations
     }
     PROCESSING_STEP {
         string _id "documentId:step"
-        string step "EXTRACT|CHUNK|EMBED"
-        string status
+        string step "VALIDATE|EXTRACT|INDEX"
+        string status "IN_PROGRESS|DONE|FAILED"
         int attempts
+        string lastError
         date updatedAt
     }
     CONVERSATION {
-        string _id
+        string _id "UUID, collection conversations"
         string tenantId
-        string userId
+        string title "first message, 80 chars"
         date createdAt
+        date updatedAt
     }
     CHAT_MESSAGE {
-        string conversationId
-        string role
-        string content "PII-redacted"
-        date timestamp
+        string _id "conversation id, collection chat_memory"
+        array messages "ordered [{type USER|ASSISTANT|SYSTEM, content}]"
+        date updatedAt
     }
     AI_AUDIT_EVENT {
-        string _id
+        string _id "event id, collection ai_audit_events"
         string tenantId
+        string correlationId
+        string operation "ask|chat|router|assistant|chat-client"
         string conversationId
         string agent
         string model
@@ -72,7 +81,20 @@ erDiagram
         int promptTokens
         int completionTokens
         long latencyMs
+        string outcome "OK|BLOCKED|ERROR"
+        int piiRedactions
         boolean cacheHit
         array citedChunkIds
-        date timestamp
+        date occurredAt "TTL 30 d"
+    }
+    EVAL_RUN {
+        string _id "run id, collection eval_runs"
+        string tenantId
+        date startedAt
+        date finishedAt
+        string provider
+        string model
+        boolean judged
+        object scores "routingAccuracy, factRecall, citationRate, relevancyRate, groundednessRate, p50/p95LatencyMs"
+        array results "per case: caseId, routedAgent, factRecall, cited, relevant, grounded, latencyMs, answer, error"
     }

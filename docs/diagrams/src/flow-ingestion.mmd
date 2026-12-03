@@ -14,15 +14,17 @@ sequenceDiagram
     API-->>U: 202 Accepted {documentId}
     K->>W: doc.ingested
     W->>M: already processed? (idempotency by documentId+step)
+    W->>W: verify sha256, status VALIDATED
     alt FatturaPA XML
         W->>W: parse XML → Invoice (no LLM)
     else PDF / image
         W->>O: structured output (+ vision for images) → Invoice
     end
-    W->>W: Bean Validation + business rules
-    W->>M: save invoice, status EXTRACTED
+    W->>W: InvoiceValidator: totals, VAT rates, P.IVA / CF → findings
+    W->>M: save invoice + compliance_findings, status EXTRACTED
     W->>K: doc.extracted v1
-    W->>W: chunk (TokenTextSplitter)
+    K->>W: doc.extracted (group ingest-worker-indexer)
+    W->>W: render invoice text + PDF text, chunk (TokenTextSplitter)
     W->>O: embed chunks
     W->>P: upsert chunks + vectors
     W->>M: status INDEXED

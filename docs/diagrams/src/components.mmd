@@ -2,30 +2,32 @@ flowchart TB
     subgraph in["adapter/in"]
         docCtl["DocumentController<br/>POST /documents"]
         chatCtl["ChatController<br/>POST /chat (SSE)"]
-        mcpSrv["MCP Server<br/>(@McpTool)"]
+        askCtl["AskController<br/>POST /ask"]
+        mcpSrv["MCP Server<br/>(@McpTool, @McpPrompt)"]
+        kin["Kafka listeners<br/>ai.audit.events · doc.chunked"]
     end
 
     subgraph appl["application"]
-        router["AgentRouter<br/>(routing pattern)"]
-        validator["InvoiceValidatorAgent"]
-        compliance["ComplianceCheckerAgent"]
-        analyst["SpendAnalystAgent<br/>(Text-to-Mongo, read-only)"]
-        tools["Tools (@Tool)<br/>findInvoices · monthlySummary<br/>searchDocs · checkVat"]
+        router["ChatService router<br/>LLM intent classifier,<br/>KeywordRouter fallback"]
+        docqa["DOCUMENT_QA agent<br/>(RAG, no tools)"]
+        validator["INVOICE_VALIDATOR agent"]
+        compliance["COMPLIANCE_CHECKER agent"]
+        analyst["SPEND_ANALYST agent"]
+        tools["Typed read-only @Tools (ADR 0010)<br/>find_invoices · invoice_findings<br/>monthly_spend_summary · top_suppliers<br/>check_vat · search_documents"]
     end
 
-    subgraph chain["ChatClient advisor chain (order)"]
-        a1["1 PiiRedactionAdvisor"]
-        a2["2 SemanticCacheAdvisor"]
+    subgraph chain["ChatClient advisor chain (order, ADR 0011)"]
+        a1["1 AuditAdvisor"]
+        a2["2 SafeGuardAdvisor"]
         a3["3 MessageChatMemoryAdvisor"]
-        a4["4 RetrievalAugmentationAdvisor<br/>(hybrid search + rerank)"]
-        a5["5 AuditAdvisor"]
-        a6["6 SimpleLoggerAdvisor"]
+        a4["4 RetrievalAugmentationAdvisor<br/>(hybrid search + RRF)"]
+        a5["5 PiiRedactionAdvisor"]
     end
 
     subgraph out["adapter/out"]
         mongoRepo["Mongo repositories"]
         vs["PgVectorStore + FTS"]
-        cache["Redis"]
+        cache["Redis answer cache<br/>(ADR 0012, used by /ask)"]
         kafkaPub["Kafka publisher"]
         llm["ChatModel / EmbeddingModel<br/>(Ollama | provider)"]
     end
@@ -33,11 +35,14 @@ flowchart TB
     docCtl --> mongoRepo & kafkaPub
     chatCtl --> router
     mcpSrv --> tools
-    router --> validator & compliance & analyst
+    router --> docqa & validator & compliance & analyst
     validator & compliance & analyst --> tools
-    router --> a1 --> a2 --> a3 --> a4 --> a5 --> a6 --> llm
-    a2 --> cache
+    router --> a1 --> a2 --> a3 --> a4 --> a5 --> llm
+    a1 --> kafkaPub
     a3 --> mongoRepo
     a4 --> vs
-    a5 --> kafkaPub
+    askCtl --> askSvc["QuestionAnsweringService (/ask)"]
+    askSvc --> cache
+    askSvc --> a1
+    kin --> mongoRepo & cache
     tools --> mongoRepo & vs

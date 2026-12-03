@@ -2,7 +2,7 @@
 
 > Event-driven invoice & compliance copilot. Java 21 · Spring Boot 4 · Spring AI 2.0 · Kafka · MongoDB · PostgreSQL/pgvector · Redis · Ollama (local-first).
 
-- **Status:** Draft v0.1 (2026-12-01)
+- **Status:** v1.0, P1–P8 implemented (updated 2026-12-03)
 - **Related:** [ADRs](adr/) · [Data model](data-model.md) · [Events](events.md) · [API](api.md)
 
 ---
@@ -29,9 +29,9 @@
 | Auditability | Every LLM call traceable | Audit advisor → `ai.audit.events` → Mongo (append-only) |
 | Privacy | No PII sent to external providers | PII-redaction advisor, local-first default |
 | Latency | Chat p95 < 8 s locally (first token < 2 s) | SSE streaming, Redis semantic cache |
-| Answer quality | Groundedness ≥ 0.8 on golden set | Spring AI evaluators in CI/nightly |
+| Answer quality | Groundedness ≥ 0.8 on golden set | Spring AI evaluators in the `evals.yml` workflow (weekly + on demand) |
 | Portability | Provider/model change = config change | Code only against Spring AI abstractions |
-| Observability | Tokens, latency, cache hit, cost per request | OpenTelemetry + Micrometer + Grafana |
+| Observability | Tokens, latency, cache hit per request | OpenTelemetry (OTLP) + Micrometer + Grafana LGTM |
 
 ---
 
@@ -84,10 +84,11 @@ flowchart LR
     end
 
     ollama[("<b>Ollama</b><br/>127.0.0.1:11434")]
-    otel["<b>OTel</b> → Prometheus → Grafana"]
+    otel["<b>Grafana LGTM</b><br/>OTLP: traces · metrics · logs"]
 
     ui -- "HTTPS / SSE" --> api
-    ui -- "login" --> kc
+    ui -. "login (planned)" .-> kc
+    kc -. "JWT" .-> api
     api -- "publish" --> kafka
     kafka -- "consume" --> worker
     worker -- "publish next step / DLQ" --> kafka
@@ -100,7 +101,7 @@ flowchart LR
 
 | Container | Responsibility | Scales by |
 |---|---|---|
-| `api-service` | Sync user traffic: upload, chat (SSE), agents, MCP server, audit publishing | Replicas (stateless) |
+| `api-service` | Sync user traffic: upload, search/ask, chat (SSE), agents, MCP server, evals; publishes and consumes audit events, invalidates the answer cache on `doc.chunked` | Replicas (stateless) |
 | `ingest-worker` | Async pipeline: parse → extract → validate → chunk → embed | Kafka partitions / consumer instances |
 | `web` | Angular SPA (EN/IT) served by nginx, which proxies `/api` (same origin, SSE unbuffered) | Replicas (static) |
 
@@ -113,15 +114,18 @@ flowchart TB
     subgraph in["adapter/in"]
         docCtl["DocumentController<br/>POST /documents"]
         chatCtl["ChatController<br/>POST /chat (SSE)"]
-        mcpSrv["MCP Server<br/>(@McpTool)"]
+        askCtl["AskController<br/>POST /ask"]
+        mcpSrv["MCP Server<br/>(@McpTool, @McpPrompt)"]
+        kin["Kafka listeners<br/>ai.audit.events · doc.chunked"]
     end
 
     subgraph appl["application"]
-        router["AgentRouter<br/>(routing pattern)"]
-        validator["InvoiceValidatorAgent"]
-        compliance["ComplianceCheckerAgent"]
-        analyst["SpendAnalystAgent<br/>(typed read-only tools, ADR 0010)"]
-        tools["Tools (@Tool)<br/>findInvoices · monthlySummary<br/>searchDocs · checkVat"]
+        router["ChatService router<br/>LLM intent classifier,<br/>KeywordRouter fallback"]
+        docqa["DOCUMENT_QA agent<br/>(RAG, no tools)"]
+        validator["INVOICE_VALIDATOR agent"]
+        compliance["COMPLIANCE_CHECKER agent"]
+        analyst["SPEND_ANALYST agent"]
+        tools["Typed read-only @Tools (ADR 0010)<br/>find_invoices · invoice_findings<br/>monthly_spend_summary · top_suppliers<br/>check_vat · search_documents"]
     end
 
     subgraph chain["ChatClient advisor chain (order, ADR 0011)"]
@@ -143,14 +147,16 @@ flowchart TB
     docCtl --> mongoRepo & kafkaPub
     chatCtl --> router
     mcpSrv --> tools
-    router --> validator & compliance & analyst
+    router --> docqa & validator & compliance & analyst
     validator & compliance & analyst --> tools
     router --> a1 --> a2 --> a3 --> a4 --> a5 --> llm
     a1 --> kafkaPub
     a3 --> mongoRepo
     a4 --> vs
-    askSvc["QuestionAnsweringService (/ask)"] --> cache
+    askCtl --> askSvc["QuestionAnsweringService (/ask)"]
+    askSvc --> cache
     askSvc --> a1
+    kin --> mongoRepo & cache
     tools --> mongoRepo & vs
 ```
 
@@ -160,8 +166,9 @@ com.auditflow.api
 ├─ domain/            # Invoice, Document, ComplianceFinding (no Spring imports)
 ├─ application/       # agents, use cases, ports (interfaces)
 ├─ adapter/in/web     # controllers, SSE
-├─ adapter/in/mcp     # MCP tools
-├─ adapter/out/mongo | kafka | vector | cache | llm
+├─ adapter/in/mcp     # MCP tools + prompts
+├─ adapter/in/kafka   # audit sink, cache invalidation
+├─ adapter/out/mongo | kafka | vector (+ vector/cache) | llm | eval | metrics | storage
 └─ config/            # ChatClient beans, advisors, properties
 ```
 ArchUnit enforces: `domain` → nothing; `application` → `domain` only; adapters → application/domain.
@@ -189,15 +196,17 @@ sequenceDiagram
     API-->>U: 202 Accepted {documentId}
     K->>W: doc.ingested
     W->>M: already processed? (idempotency by documentId+step)
+    W->>W: verify sha256, status VALIDATED
     alt FatturaPA XML
         W->>W: parse XML → Invoice (no LLM)
     else PDF / image
         W->>O: structured output (+ vision for images) → Invoice
     end
-    W->>W: Bean Validation + business rules
-    W->>M: save invoice, status EXTRACTED
+    W->>W: InvoiceValidator: totals, VAT rates, P.IVA / CF → findings
+    W->>M: save invoice + compliance_findings, status EXTRACTED
     W->>K: doc.extracted v1
-    W->>W: chunk (TokenTextSplitter)
+    K->>W: doc.extracted (group ingest-worker-indexer)
+    W->>W: render invoice text + PDF text, chunk (TokenTextSplitter)
     W->>O: embed chunks
     W->>P: upsert chunks + vectors
     W->>M: status INDEXED
@@ -223,7 +232,7 @@ sequenceDiagram
 
     U->>API: POST /chat {conversationId, message} (SSE)
     API->>R: route(message)
-    R->>O: classify intent (structured output)
+    R->>O: classify intent (structured output, KeywordRouter if it fails)
     R->>ADV: prompt for chosen agent
     ADV->>ADV: audit start · SafeGuard (refuse injection phrases)
     ADV->>ADV: load chat memory (Mongo)
@@ -231,10 +240,10 @@ sequenceDiagram
     ADV->>ADV: redact PII (hosted provider only)
     ADV->>O: prompt + context + tool schemas
     loop tool calls
-        O-->>T: call find_invoices / monthly_spend_summary / check_vat
+        O-->>T: call find_invoices / monthly_spend_summary / check_vat …
         T-->>O: results (TOON)
     end
-    O-->>U: streamed answer + citations
+    O-->>U: streamed answer + citations (SSE meta · tool · token · final)
     Note over C: /ask only: semantic answer cache before RAG (ADR 0012)
     ADV->>K: ai.audit.events (prompt hash, model, tokens, latency, citations)
 ```
@@ -259,22 +268,27 @@ flowchart LR
 flowchart TB
     subgraph mac["Mac mini 16 GB (macOS)"]
         oll["Ollama (native, Metal GPU)<br/>127.0.0.1:11434 ~6 GB"]
-        subgraph dc["Docker Compose (OrbStack)"]
-            k["kafka 512 MB"]
-            mg["mongodb 512 MB"]
+        subgraph jvm["JVMs on the host (./mvnw spring-boot:run)"]
+            apic["api-service :8080"]
+            wk["ingest-worker :8081"]
+        end
+        subgraph dc["Docker Compose (OrbStack), ports on 127.0.0.1"]
+            k["kafka 1 GB"]
+            mg["mongodb 1 GB"]
             pgc["postgres+pgvector 512 MB"]
-            rd["redis 128 MB"]
-            apic["api-service 768 MB"]
-            wk["ingest-worker 768 MB"]
-            obs["otel + prometheus + grafana (on demand)"]
-            kcl["keycloak (on demand)"]
+            rd["redis-stack 192 MB"]
+            obs["lgtm 1 GB (profile observability)"]
+            webc["web / nginx 128 MB (profile ui)"]
+            kcl["keycloak 768 MB (profile auth)"]
+            kui["kafka-ui 384 MB (profile tools)"]
         end
     end
     mb["MacBook<br/>SSH / Tailscale"] -->|ssh, :4200, :8080 via tunnel| mac
     apic --> oll
     wk --> oll
+    jvm -- "Kafka, Mongo, Postgres, Redis" --> dc
 ```
-Ollama runs **natively** (not in Docker) to use the Apple GPU. Containers reach it via `host.docker.internal:11434`; the port is never published to the network.
+Ollama runs **natively** (not in Docker) to use the Apple GPU; the port is never published to the network. The two Spring Boot services run on the host during development; their image (`deploy/docker/Dockerfile`) is built for kind, Helm and the release workflow.
 
 ### 7.2 Kubernetes (demo / cloud)
 ```mermaid
@@ -299,9 +313,9 @@ flowchart LR
 
 | Concern | Approach |
 |---|---|
-| **Security** | OAuth2 resource server (Keycloak JWT) behind `auditflow.security.enabled`; roles `USER`, `AUDITOR`, `ADMIN`; tenant only from the `tenant_id` claim when authenticated (ADR 0015). Locally off, ports on 127.0.0.1. Pods non-root, seccomp, dropped capabilities, optional NetworkPolicies |
-| **PII / GDPR** | Redaction advisor (IBAN, card, personal codice fiscale, email, phone; partita IVA kept) last in the advisor chain, on by default for hosted models (ADR 0011); `SafeGuardAdvisor` for injection phrases; audit trail with prompt hashes only, 30-day TTL; conversation delete endpoint |
-| **Resilience** | Resilience4j around LLM calls: timeout, retry, circuit breaker; fallback to smaller model (`qwen3:4b`) |
+| **Security** | OAuth2 resource server (Keycloak JWT) behind `auditflow.security.enabled`; roles `USER`, `AUDITOR`, `ADMIN`; tenant only from the `tenant_id` claim when authenticated (ADR 0015); CSRF on except for bearer-token requests. Locally off, ports on 127.0.0.1. The UI has no OIDC login yet. Pods non-root, seccomp, dropped capabilities, optional NetworkPolicies |
+| **PII / GDPR** | Redaction advisor (IBAN, card, personal codice fiscale, email, phone; partita IVA kept) last in the advisor chain, on by default for hosted models (ADR 0011); `SafeGuardAdvisor` for injection phrases; audit trail with prompt hashes only, 30-day TTL; conversation delete endpoint (tenant export/erase endpoints are planned) |
+| **Resilience** | Spring AI retry on model calls (2 attempts, exponential backoff); router falls back to deterministic `KeywordRouter` when the LLM classifier fails; agent failures end the SSE stream with an `error` event; Kafka retries (1 s, 4 s, 16 s) then DLQ. Low RAM: smaller model by config (`OLLAMA_CHAT_MODEL=qwen3:4b`). No circuit breaker yet |
 | **Idempotency** | `Idempotency-Key` header on upload; consumers dedupe by `(documentId, step)` |
 | **Observability** | `spring-boot-starter-opentelemetry`: OTLP traces across HTTP → Kafka → worker (Kafka observation on); Spring AI `gen_ai.*` observations; `auditflow.ai.calls/latency/tokens/pii.redactions` from `MeteredAuditTrail`; Grafana LGTM + dashboard locally (ADR 0013) |
 | **Evaluation** | 13-case EN/IT golden set; deterministic routing / fact recall / citation / latency + optional `RelevancyEvaluator` / `FactCheckingEvaluator`; runs in Mongo `eval_runs`, gauges `auditflow.eval.score`; live run in `evals.yml` (ADR 0013) |

@@ -1,5 +1,5 @@
 flowchart LR
-    ui["<b>ui</b><br/>Angular (Signals)<br/>upload · chat · citations"]
+    ui["<b>web</b><br/>Angular 22 (zoneless, signals) + nginx<br/>upload · chat · citations · evals"]
     kc["<b>Keycloak</b><br/>OIDC"]
 
     subgraph app["Spring Boot 4 services"]
@@ -18,10 +18,11 @@ flowchart LR
     end
 
     ollama[("<b>Ollama</b><br/>127.0.0.1:11434")]
-    otel["<b>OTel</b> → Prometheus → Grafana"]
+    otel["<b>Grafana LGTM</b><br/>OTLP: traces · metrics · logs"]
 
     ui -- "HTTPS / SSE" --> api
-    ui -- "login" --> kc
+    ui -. "login (planned)" .-> kc
+    kc -. "JWT" .-> api
     api -- "publish" --> kafka
     kafka -- "consume" --> worker
     worker -- "publish next step / DLQ" --> kafka

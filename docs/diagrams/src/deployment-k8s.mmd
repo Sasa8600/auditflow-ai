@@ -1,0 +1,10 @@
+flowchart LR
+    user["Browser / MCP client"] --> ing["Ingress (nginx)<br/>/ → web · /api, /mcp → api-service"]
+    ing --> web["web (nginx + SPA) ×2"]
+    ing --> api["api-service ×2–6 (HPA, PDB)"]
+    api -->|Kafka| wk["ingest-worker ×1–3"]
+    api & wk --> pvc[("uploads PVC (RWX)")]
+    api & wk --> pg[("PostgreSQL + pgvector<br/>Flexible Server / RDS")]
+    api & wk --> infra["Kafka · MongoDB · Redis Stack<br/>(in-cluster for the demo)"]
+    api & wk --> llm["Hosted model (provider profile)<br/>or host Ollama on kind"]
+    kc["Keycloak"] -. JWT .-> api
