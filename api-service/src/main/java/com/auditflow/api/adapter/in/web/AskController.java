@@ -38,10 +38,11 @@ class AskController {
             @NotBlank @Size(max = QuestionAnsweringService.MAX_QUESTION_CHARS)
             String question) {}
 
-    record Response(String answer, List<Citation> citations, String provider, String model, long latencyMs) {
+    record Response(
+            String answer, List<Citation> citations, String provider, String model, long latencyMs, boolean cacheHit) {
 
         static Response from(GroundedAnswer a) {
-            return new Response(a.answer(), a.citations(), a.provider(), a.model(), a.latencyMs());
+            return new Response(a.answer(), a.citations(), a.provider(), a.model(), a.latencyMs(), a.cacheHit());
         }
     }
 }
