@@ -1,17 +1,22 @@
 flowchart TB
     subgraph mac["Mac mini 16 GB (macOS)"]
         oll["Ollama (native, Metal GPU)<br/>127.0.0.1:11434 ~6 GB"]
-        subgraph dc["Docker Compose (OrbStack)"]
-            k["kafka 512 MB"]
-            mg["mongodb 512 MB"]
+        subgraph jvm["JVMs on the host (./mvnw spring-boot:run)"]
+            apic["api-service :8080"]
+            wk["ingest-worker :8081"]
+        end
+        subgraph dc["Docker Compose (OrbStack), ports on 127.0.0.1"]
+            k["kafka 1 GB"]
+            mg["mongodb 1 GB"]
             pgc["postgres+pgvector 512 MB"]
-            rd["redis 128 MB"]
-            apic["api-service 768 MB"]
-            wk["ingest-worker 768 MB"]
-            obs["otel + prometheus + grafana (on demand)"]
-            kcl["keycloak (on demand)"]
+            rd["redis-stack 192 MB"]
+            obs["lgtm 1 GB (profile observability)"]
+            webc["web / nginx 128 MB (profile ui)"]
+            kcl["keycloak 768 MB (profile auth)"]
+            kui["kafka-ui 384 MB (profile tools)"]
         end
     end
     mb["MacBook<br/>SSH / Tailscale"] -->|ssh, :4200, :8080 via tunnel| mac
     apic --> oll
     wk --> oll
+    jvm -- "Kafka, Mongo, Postgres, Redis" --> dc

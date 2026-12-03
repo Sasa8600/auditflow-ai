@@ -14,13 +14,14 @@ erDiagram
         string _id "UUID"
         string tenantId
         string fileName
-        string contentType "xml|pdf|image"
+        string contentType "MIME: application/xml, application/pdf, image/jpeg|png"
+        long sizeBytes
         string sha256 "dedupe"
         string storagePath
         string status "RECEIVED|VALIDATED|EXTRACTED|INDEXED|FAILED"
-        string docType "INVOICE|CONTRACT|POLICY"
-        date createdAt
         string idempotencyKey
+        date createdAt
+        date updatedAt
     }
     INVOICE {
         string _id "= documentId (one invoice per document)"
@@ -30,14 +31,16 @@ erDiagram
         date issueDate
         object supplier "name, vatNumber(P.IVA), taxCode(CF), country"
         object customer
-        array lines "description, qty, unitPrice, vatRate"
+        string documentType "FatturaPA TipoDocumento, e.g. TD01"
+        array lines "lineNumber, description, quantity, unitPrice, vatRate, netAmount"
         decimal totalNet
         decimal totalVat
         decimal totalGross
         string currency
-        string category
         string source "FATTURAPA_XML|LLM_PDF|LLM_VISION"
         double extractionConfidence
+        date createdAt
+        date updatedAt
     }
     COMPLIANCE_FINDING {
         string _id "documentId:index"
@@ -53,8 +56,9 @@ erDiagram
     PROCESSING_STEP {
         string _id "documentId:step"
         string step "VALIDATE|EXTRACT|INDEX"
-        string status
+        string status "IN_PROGRESS|DONE|FAILED"
         int attempts
+        string lastError
         date updatedAt
     }
     CONVERSATION {
@@ -103,7 +107,7 @@ erDiagram
 
 Amounts are stored as `Decimal128`. Indexes: `documents {tenantId, sha256}` unique · `documents {tenantId, idempotencyKey}` unique (partial, only when present) · `invoices {tenantId, issueDate}` · `invoices {tenantId, supplier.vatNumber}` · `compliance_findings {documentId}` · `ai_audit_events {occurredAt}` TTL 30 d + `{tenantId, occurredAt}` · `processing_steps._id` = idempotency key.
 
-Migrations: **Mongock**. Validation: MongoDB JSON Schema on `invoices`.
+No Mongo migration tool: collections and indexes are created at startup by the adapters that own them (`ensureIndexes`/`createIndexes`). Invoices are validated in Java (`InvoiceValidator`: totals, Italian VAT rates, partita IVA / codice fiscale check digits) before they are stored, not by a MongoDB JSON Schema.
 
 ## PostgreSQL + pgvector
 

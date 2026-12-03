@@ -53,7 +53,7 @@ See [docs/architecture.md](docs/architecture.md).
 | `infra/terraform` | – | Azure (AKS, ACR, PostgreSQL Flexible Server, Key Vault) and AWS (VPC, EKS, ECR, RDS) stacks |
 
 ## Quick start (Mac mini / any machine with Docker)
-Prerequisites: Java 21, Docker ([OrbStack](https://orbstack.dev) recommended on a 16 GB Mac), [Ollama](https://ollama.com) running natively (Metal GPU).
+Prerequisites: **JDK 21** (the version CI uses; build with 21, not a newer JDK, or Spotless's palantir-java-format step can fail; e.g. `sdk use java 21-tem` or `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`), Docker ([OrbStack](https://orbstack.dev) recommended on a 16 GB Mac), [Ollama](https://ollama.com) running natively (Metal GPU). Node 22 only for the `web` UI.
 
 ```bash
 # 1. Models (once)
@@ -90,9 +90,9 @@ curl localhost:8080/api/v1/documents/<documentId>
 curl -i -X POST localhost:8080/api/v1/documents -F 'file=@bill.pdf;type=application/pdf'
 curl -i -X POST localhost:8080/api/v1/documents -F 'file=@receipt.jpg;type=image/jpeg'
 
-# Extracted invoice and findings (MongoDB, until the /invoices API lands)
-docker exec -it auditflow-mongo mongosh auditflow --eval 'db.invoices.find().sort({updatedAt:-1}).limit(1)'
-docker exec -it auditflow-mongo mongosh auditflow --eval 'db.compliance_findings.find()'
+# Extracted invoices and their compliance findings
+curl -s 'localhost:8080/api/v1/invoices?limit=5'
+curl -s localhost:8080/api/v1/invoices/<documentId or invoice number>/findings
 
 # Same Idempotency-Key or same content again → same documentId, "duplicate": true
 
@@ -110,6 +110,7 @@ curl localhost:8080/api/v1/invoices/spend/monthly
 # Guardrails, audit and cache (P5)
 curl -s localhost:8080/api/v1/ask -H 'Content-Type: application/json' -d '{"question":"Quanto è l IVA della fattura 2026/0042?"}'   # again → "cacheHit": true
 curl -s 'localhost:8080/api/v1/audit?limit=5'
+
 # Evals and observability (P6): upload deploy/samples/invoices first, or run scripts/run-evals.sh
 curl -s -X POST 'localhost:8080/api/v1/evals/run?judge=false' | jq .scores
 docker compose -f deploy/docker-compose.yml --profile observability up -d lgtm   # Grafana on http://localhost:3000
@@ -118,6 +119,15 @@ docker compose -f deploy/docker-compose.yml --profile observability up -d lgtm  
 # Ask the configured model (shows provider + model)
 curl 'localhost:8080/api/v1/assistant/hello?message=Ciao,%20chi%20sei?'
 ```
+
+### Turn security on (Keycloak, P8)
+Security is **off by default** locally. To try roles and the tenant claim (demo users `giulia` / `marco`, see [P8 walkthrough](docs/p8-code-walkthrough.md)):
+```bash
+docker compose -f deploy/docker-compose.yml --profile auth up -d keycloak     # http://localhost:8180
+export SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8180/realms/auditflow
+AUDITFLOW_SECURITY_ENABLED=true ./mvnw -pl api-service spring-boot:run
+```
+The Angular UI has no OIDC login yet, so with security on use the API with a bearer token.
 
 ### Switch to a hosted provider (no code change)
 ```bash

@@ -2,15 +2,19 @@
 
 ## Workflow
 - Trunk-based: `main` is protected and always releasable.
-- Branch names: `feat/<scope>-<short>`, `fix/…`, `docs/…`, `chore/…`.
+- Branch names: `feature/<phase-or-task>` (e.g. `feature/p8-deploy`), `fix/…`, `docs/…`, `chore/…`.
 - Commits: [Conventional Commits](https://www.conventionalcommits.org) — `feat(ingest): add DLQ for extraction failures`.
 - Open a PR early; squash-merge when CI is green and the template checklist is done.
 - One issue per change; link it in the PR (`Closes #12`).
 
 ## Local checks
+Use **JDK 21** (same as CI). A newer JDK can break the Spotless palantir-java-format step.
 ```bash
 ./mvnw spotless:apply          # format
-./mvnw -B verify               # unit + integration (Testcontainers) + coverage gate
+./mvnw -B verify               # unit + integration (Testcontainers, needs Docker) + coverage gate
+
+cd web                         # UI (Node 22)
+npm ci && npm run format:check && npm run test:coverage && npm run build
 ```
 
 ## Code standards

@@ -2,11 +2,13 @@
 
 | Topic | Producer | Consumer | Key | Partitions (local) | Retention |
 |---|---|---|---|---|---|
-| `doc.ingested` | api-service | ingest-worker (extract) | documentId | 3 | 7 d |
-| `doc.extracted` | ingest-worker | ingest-worker indexer (group `ingest-worker-indexer`: chunk + embed), api-service (notify, later) | documentId | 3 | 7 d |
-| `doc.chunked` | ingest-worker | api-service (notify, cache invalidation) | documentId | 3 | 7 d |
-| `doc.failed` | ingest-worker (DLQ) | ops / UI | documentId | 1 | 30 d |
-| `ai.audit.events` | api-service | audit-sink → Mongo | tenantId | 3 | 30 d |
+| `doc.ingested` | api-service | ingest-worker (group `ingest-worker`: validate + extract) | documentId | 3 | broker default (7 d) |
+| `doc.extracted` | ingest-worker | ingest-worker indexer (group `ingest-worker-indexer`: chunk + embed) | documentId | 3 | broker default (7 d) |
+| `doc.chunked` | ingest-worker | api-service (group `api-service-cache`: bumps the tenant data version, so cached `/ask` answers go stale) | documentId | 3 | broker default (7 d) |
+| `doc.failed` | ingest-worker (DLQ) | none yet (inspect with kafka-ui; the document status is set to `FAILED`) | documentId | 1 | broker default (7 d) |
+| `ai.audit.events` | api-service | api-service (group `api-service-audit`) → Mongo `ai_audit_events` | tenantId | 3 | 30 d (`retention.ms` set on create) |
+
+Topics are created on startup by the producing service (`KafkaTopicConfig`, `WorkerConfig`) with replication factor 1 (local).
 
 ## Envelope (all events)
 ```json

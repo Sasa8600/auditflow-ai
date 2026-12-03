@@ -4,7 +4,7 @@ sequenceDiagram
     participant API as ChatController
     participant R as AgentRouter
     participant ADV as Advisor chain
-    participant C as Redis cache
+    participant C as Redis answer cache
     participant V as Hybrid search (pgvector + FTS)
     participant T as Tools
     participant O as Ollama
@@ -12,21 +12,17 @@ sequenceDiagram
 
     U->>API: POST /chat {conversationId, message} (SSE)
     API->>R: route(message)
-    R->>O: classify intent (structured output)
+    R->>O: classify intent (structured output, KeywordRouter if it fails)
     R->>ADV: prompt for chosen agent
-    ADV->>ADV: redact PII
-    ADV->>C: semantic cache lookup
-    alt cache hit (similarity ≥ threshold)
-        C-->>U: cached answer (stream)
-    else miss
-        ADV->>ADV: load chat memory (Mongo)
-        ADV->>V: retrieve top-k chunks → rerank
-        ADV->>O: prompt + context (TOON) + tool schemas
-        loop tool calls
-            O-->>T: call findInvoices / monthlySummary / checkVat
-            T-->>O: results (TOON)
-        end
-        O-->>U: streamed answer + citations
-        ADV->>C: store answer
+    ADV->>ADV: audit start · SafeGuard (refuse injection phrases)
+    ADV->>ADV: load chat memory (Mongo)
+    ADV->>V: retrieve top-k chunks (vector + FTS, RRF)
+    ADV->>ADV: redact PII (hosted provider only)
+    ADV->>O: prompt + context + tool schemas
+    loop tool calls
+        O-->>T: call find_invoices / monthly_spend_summary / check_vat …
+        T-->>O: results (TOON)
     end
+    O-->>U: streamed answer + citations (SSE meta · tool · token · final)
+    Note over C: /ask only: semantic answer cache before RAG (ADR 0012)
     ADV->>K: ai.audit.events (prompt hash, model, tokens, latency, citations)

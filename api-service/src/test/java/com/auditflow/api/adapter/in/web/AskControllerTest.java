@@ -52,7 +52,8 @@ class AskControllerTest {
                 .andExpect(jsonPath("$.answer").value("176.00 EUR [1]"))
                 .andExpect(jsonPath("$.citations[0].documentId").value("doc-a"))
                 .andExpect(jsonPath("$.citations[0].cited").value(true))
-                .andExpect(jsonPath("$.model").value("qwen3:8b"));
+                .andExpect(jsonPath("$.model").value("qwen3:8b"))
+                .andExpect(jsonPath("$.cacheHit").value(false));
     }
 
     @Test
