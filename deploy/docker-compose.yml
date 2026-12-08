@@ -96,7 +96,7 @@ services:
   lgtm:
     # Grafana + Prometheus + Tempo + Loki + OTel collector in one container (dev only).
     # Apps export OTLP to http://localhost:4318; Grafana on http://localhost:3000 (admin/admin).
-    image: grafana/otel-lgtm:0.41.2
+    image: grafana/otel-lgtm:0.42.0
     container_name: auditflow-lgtm
     profiles: ["observability"]
     ports:
