@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.10</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
 
@@ -26,8 +26,8 @@
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-        <spring-ai.version>2.0.3</spring-ai.version>
-        <springdoc.version>3.0.3</springdoc.version>
+        <spring-ai.version>2.1.0</spring-ai.version>
+        <springdoc.version>3.2.1</springdoc.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- Boot 4.0 manages Jedis 7.0; Spring AI's RedisVectorStore needs the 7.4 RedisClient API. -->
         <jedis.version>7.4.1</jedis.version>
